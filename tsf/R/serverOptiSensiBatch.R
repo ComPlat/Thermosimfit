@@ -1590,7 +1590,6 @@ server_opti_sensi_batch <- function(id, df_reactive, df_list_reactive, nclicks, 
 
     update_status <- function() {
       info <- file.info(progress_file)
-      m <- ""
       if (!is.na(info$size) && info$size > last_batch_progress_pos()) {
         con <- file(progress_file, "rb")
         seek(con, last_batch_progress_pos())
@@ -1603,16 +1602,8 @@ server_opti_sensi_batch <- function(id, df_reactive, df_list_reactive, nclicks, 
           done <- sub("BATCH_JOB_DONE (\\d+)/\\d+", "\\1", job_matches[length(job_matches)])
           batch_progress_count(as.integer(done))
         }
-
-        status_only <- gsub("BATCH_JOB_DONE \\d+/\\d+\\n?", "", raw_new)
-        status <- print_status(status_only, get_Model())
-        if (is.character(status) && length(status) > 0) {
-          m <- Reduce(function(a, b) paste0(a, "\n", b), status)
-        }
       }
-      progress_bar <- batch_progress_text(batch_progress_count(), batch_total())
-      full <- if (nchar(m) > 0) paste0(m, "\n", progress_bar) else progress_bar
-      batch_message(full)
+      batch_message(batch_progress_text(batch_progress_count(), batch_total()))
     }
 
     # observe status

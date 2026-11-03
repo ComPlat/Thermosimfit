@@ -265,8 +265,10 @@ dbaUI <- function(id) {
               status = "warning", height = 700
             ),
             box(
-              textInput(NS(id, "kHD_lb_batch"), HTML("K<sub>a</sub>(HD) value lower boundary [1/M]"), value = 10),
-              textInput(NS(id, "kHD_ub_batch"), HTML("K<sub>a</sub>(HD) value upper boundary [1/M]"), value = 1e08),
+              box(
+                textInput(NS(id, "kHD_lb_batch"), HTML("K<sub>a</sub>(HD) value lower boundary [1/M]"), value = 10),
+                textInput(NS(id, "kHD_ub_batch"), HTML("K<sub>a</sub>(HD) value upper boundary [1/M]"), value = 1e08)
+              ),
               uiOutput(NS(id, "BOUNDS_I_BATCH")),
               width = 6,
               title = tagList(
