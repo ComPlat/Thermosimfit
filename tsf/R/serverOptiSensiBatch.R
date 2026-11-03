@@ -1952,16 +1952,7 @@ server_opti_sensi_batch <- function(id, df_reactive, df_list_reactive, nclicks, 
       filename = function() "result_vapro_batch.csv",
       content = function(file) {
         correct_results_vapro_batch()
-        rows <- lapply(seq_along(vapro_batch_result()), function(i) {
-          res <- vapro_batch_result()[[i]]
-          if (is.null(res)) {
-            return(NULL)
-          }
-          cbind(dataset = i, res$parameter, res$metrices)
-        })
-        rows <- Filter(Negate(is.null), rows)
-        out <- Reduce(rbind, rows)
-        write.table(out, file, sep = ",", row.names = FALSE)
+        write.table(vapro_batch_table(vapro_batch_result()), file, sep = ",", row.names = FALSE)
       }
     )
 
@@ -2353,55 +2344,25 @@ server_opti_sensi_batch <- function(id, df_reactive, df_list_reactive, nclicks, 
 
     # Send to ELN
     # ===============================================================================
-    observe({
-      if (isTRUE(from_eln())) {
-        showTab("ResultPanel", "ELN")
-      } else {
-        hideTab("ResultPanel", "ELN")
-      }
-    })
+    # In ELN mode every save button (see save_button) sends all results
+    output$from_eln <- reactive(isTRUE(from_eln()))
+    outputOptions(output, "from_eln", suspendWhenHidden = FALSE)
 
-    output$eln_panel <- renderUI({
-      available <- Filter(Negate(is.null), reactiveValuesToList(eln_uncertainty))
-      available <- available[intersect(names(ELN_UNCERTAINTY_LABELS), names(available))]
-      if (length(available) == 0) {
-        return(p("Run an uncertainty analysis (PSO or VAPRO) first."))
-      }
-      labels <- vapply(names(available), function(method) {
-        res <- eln_result_list(id, available[[method]], method)
-        if (is(res, "ErrorClass")) {
-          return(ELN_UNCERTAINTY_LABELS[[method]])
-        }
-        paste0(ELN_UNCERTAINTY_LABELS[[method]], ": Ka ",
-          signif(res$Ka, 3), " \u00b1 ", signif(res$ka_uncertainty, 3))
-      }, character(1))
-      tagList(
-        radioButtons(session$ns("eln_choice"), "Result to send",
-          choices = setNames(names(available), labels)
-        ),
-        actionButton(session$ns("Send_ELN"), "Send result to ELN", icon = icon("upload"))
+    collect_eln_results <- function() {
+      list(
+        pso = if (opti_result_created()) opti_result(),
+        vapro = if (vapro_opti_result_created()) vapro_opti_result(),
+        sensitivity = if (sensi_result_created()) sensi_result(),
+        pso_batch = if (batch_results_created()) result_batch(),
+        vapro_batch = if (vapro_batch_result_created()) vapro_batch_result(),
+        uncertainty = Filter(Negate(is.null), reactiveValuesToList(eln_uncertainty))
       )
-    })
+    }
 
-    observeEvent(input$Send_ELN, {
-      method <- input$eln_choice
-      unc <- eln_uncertainty[[method]]
-      rwn(!is.null(unc), "Please select a result")
-      write_xlsx <- switch(method,
-        pso_batch = {
-          rwn(!is.null(result_batch()), "Please run a batch analysis first")
-          function(file) download_batch_file(get_Model_capital(), file, result_batch(), unc)
-        },
-        pso_direct = {
-          rwn(!is.null(opti_result()), "Please run an optimization first")
-          function(file) download_file(get_Model_capital(), file, opti_result(), unc)
-        },
-        vapro_bootstrap = {
-          rwn(!is.null(vapro_opti_result()), "Please run a VAPRO optimization first")
-          function(file) download_file_vapro(get_Model_capital(), file, vapro_opti_result(), unc)
-        }
-      )
-      eln_send_result(session, id, write_xlsx, unc, method)
+    lapply(SAVE_BUTTON_IDS, function(button) {
+      observeEvent(input[[paste0(button, "_eln")]], {
+        eln_send_result(session, id, get_Model_capital(), collect_eln_results())
+      })
     })
 
   })

@@ -110,7 +110,7 @@ hgUI <- function(id) {
               box(
                 actionButton(NS(id, "Start_Opti"), "Start optimization"),
                 actionButton(NS(id, "cancel"), "Stop optimization"),
-                downloadButton(NS(id, "download"), "Save result of optimization"),
+                save_button(id, "download", "Save result of optimization"),
                 selectInput(NS(id, "file_type"), "Choose file type:",
                   choices = c("Excel" = "xlsx", "CSV" = "csv")
                 ),
@@ -179,7 +179,7 @@ hgUI <- function(id) {
             box(
               box(
                 actionButton(NS(id, "Start_Vapro_Opti"), "Start VAPRO optimization"),
-                downloadButton(NS(id, "download_vapro"), "Save result of optimization"),
+                save_button(id, "download_vapro", "Save result of optimization"),
                 selectInput(NS(id, "file_type_vapro"), "Choose file type:",
                   choices = c("Excel" = "xlsx", "CSV" = "csv")
                 ),
@@ -218,7 +218,7 @@ hgUI <- function(id) {
                 numericInput(NS(id, "sens_bounds"), "+/- boundary in [%]", value = 15),
                 actionButton(NS(id, "Start_Sensi"), "Start Sensitivity analysis"),
                 actionButton(NS(id, "cancel_sense"), "Cancel"),
-                downloadButton(NS(id, "sensi_download"), "Save result of sensitivity analysis"),
+                save_button(id, "sensi_download", "Save result of sensitivity analysis"),
                 verbatimTextOutput(NS(id, "output_sense")),
                 width = 12
               ),
@@ -296,7 +296,7 @@ hgUI <- function(id) {
                 ),
                 actionButton(NS(id, "Start_Batch"), "Start batch analysis"),
                 actionButton(NS(id, "cancel_Batch"), "Stop optimization"),
-                downloadButton(NS(id, "batch_download"), "Save result of batch analysis"),
+                save_button(id, "batch_download", "Save result of batch analysis"),
                 verbatimTextOutput(NS(id, "output_Batch")),
                 width = 12
               ),
@@ -389,7 +389,7 @@ hgUI <- function(id) {
             box(
               box(
                 actionButton(NS(id, "Start_Vapro_Batch"), "Start VAPRO batch analysis"),
-                downloadButton(NS(id, "vapro_batch_download"), "Save result of VAPRO batch analysis"),
+                save_button(id, "vapro_batch_download", "Save result of VAPRO batch analysis"),
                 verbatimTextOutput(NS(id, "output_Vapro_Batch")),
                 width = 12
               ),
@@ -451,7 +451,7 @@ hgUI <- function(id) {
               ),
               actionButton(NS(id, "Start_Uncertainty"), "Start uncertainty estimation"),
               actionButton(NS(id, "cancel_Uncertainty"), "Stop uncertainty estimation"),
-              downloadButton(NS(id, "uncertainty_download"), "Save result of uncertainty estimation"),
+              save_button(id, "uncertainty_download", "Save result of uncertainty estimation"),
               verbatimTextOutput(NS(id, "output_uncertainty")),
               width = 12
             )
@@ -474,7 +474,7 @@ hgUI <- function(id) {
               numericInput(NS(id, "vapro_unc_nBoot"), "Number of bootstrap replicates", value = 500),
               actionButton(NS(id, "Start_Vapro_Uncertainty"), "Start uncertainty estimation"),
               actionButton(NS(id, "cancel_Vapro_Uncertainty"), "Stop uncertainty estimation"),
-              downloadButton(NS(id, "vapro_uncertainty_download"), "Save result of uncertainty estimation"),
+              save_button(id, "vapro_uncertainty_download", "Save result of uncertainty estimation"),
               verbatimTextOutput(NS(id, "output_vapro_uncertainty")),
               width = 12
             )
@@ -489,11 +489,6 @@ hgUI <- function(id) {
               width = 12, solidHeader = TRUE, status = "warning"
             )
           )
-        ),
-        tabPanel(
-          "ELN",
-          value = "ELN",
-          fluidRow(box(uiOutput(NS(id, "eln_panel")), width = 12))
         ),
         width = 12
       )

@@ -252,18 +252,26 @@ is_integer <- function(x) {
 
 # download file
 # ========================================================================================
-add_uncertainty_sheet <- function(wb, uncertainty) {
-  if (is.null(uncertainty)) {
-    return()
-  }
-  addWorksheet(wb, "Uncertainty")
-  writeData(wb, "Uncertainty", uncertainty)
+add_table_sheet <- function(wb, sheet, df, rowNames = FALSE) {
+  addWorksheet(wb, sheet)
+  writeData(wb, sheet, df, rowNames = rowNames)
 }
 
-download_file <- function(model, file, result_val, uncertainty = NULL) {
+# The sheet writers return the plot tempfiles: insertImage only stores the
+# path, so they must exist until saveWorkbook
+save_workbook <- function(wb, file, tempfiles) {
+  openxlsx::saveWorkbook(wb, file)
+  lapply(tempfiles, unlink)
+}
+
+download_file <- function(model, file, result_val) {
   wb <- openxlsx::createWorkbook()
-  addWorksheet(wb, "Results")
-  writeData(wb, "Results",
+  save_workbook(wb, file, add_pso_sheet(wb, "Results", model, result_val))
+}
+
+add_pso_sheet <- function(wb, sheet, model, result_val) {
+  addWorksheet(wb, sheet)
+  writeData(wb, sheet,
     paste0("Model: ", model),
     startCol = 1,
     startRow = 1
@@ -271,7 +279,7 @@ download_file <- function(model, file, result_val, uncertainty = NULL) {
 
   curr_row <- 3
   data_trajectories <- result_val$data
-  writeData(wb, "Results", data_trajectories, startRow = curr_row)
+  writeData(wb, sheet, data_trajectories, startRow = curr_row)
   curr_row <- curr_row + dim(data_trajectories)[1] + 5
 
   parameter <- result_val$parameter
@@ -283,11 +291,11 @@ download_file <- function(model, file, result_val, uncertainty = NULL) {
     info = c("Opti. results", "lower boundaries", "upper boundaries"),
     parameter
   )
-  writeData(wb, "Results", parameter, startRow = curr_row)
+  writeData(wb, sheet, parameter, startRow = curr_row)
   curr_row <- curr_row + dim(parameter)[1] + 5
 
   metrices <- result_val$metrices
-  writeData(wb, "Results", metrices, startRow = curr_row)
+  writeData(wb, sheet, metrices, startRow = curr_row)
   curr_row <- curr_row + dim(metrices)[1] + 5
 
   tempfile_plots <- list()
@@ -297,7 +305,7 @@ download_file <- function(model, file, result_val, uncertainty = NULL) {
     plot = result_val$d_hd_plot, width = 15, height = 15, limitsize = FALSE
   )
   tempfile_plots[[1]] <- d_hd_plot_file
-  insertImage(wb, "Results", d_hd_plot_file, startRow = curr_row)
+  insertImage(wb, sheet, d_hd_plot_file, startRow = curr_row)
   curr_row <- curr_row + 15
 
   ps <- result_val$signal_plots
@@ -305,7 +313,7 @@ download_file <- function(model, file, result_val, uncertainty = NULL) {
     plot_file <- tempfile(fileext = ".png")
     ggsave(plot_file, plot = ps[[i]], width = 15, height = 15, limitsize = FALSE)
     tempfile_plots[[length(tempfile_plots) + 1]] <- plot_file
-    insertImage(wb, "Results", plot_file, startRow = curr_row)
+    insertImage(wb, sheet, plot_file, startRow = curr_row)
     curr_row <- curr_row + 15
   }
 
@@ -317,26 +325,24 @@ download_file <- function(model, file, result_val, uncertainty = NULL) {
     seed = result_val$seed
   )
   writeData(
-    wb, "Results",
+    wb, sheet,
     add_info,
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     as.data.frame(R.Version()),
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     paste0("tsf version: ", packageVersion("tsf")),
     startRow = curr_row
   )
 
-  add_uncertainty_sheet(wb, uncertainty)
-  openxlsx::saveWorkbook(wb, file)
-  lapply(tempfile_plots, unlink)
+  tempfile_plots
 }
 
 download_csv <- function(model, file, result_val) {
@@ -396,10 +402,14 @@ download_csv <- function(model, file, result_val) {
 # unlike PSO's, which has one column per parameter matching `parameter` - so
 # they can't be rbind-ed onto `parameter` the way download_file/download_csv
 # do, and nGrid replaces npop/ngen/Topology/seed in the run-info block.
-download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
+download_file_vapro <- function(model, file, result_val) {
   wb <- openxlsx::createWorkbook()
-  addWorksheet(wb, "Results")
-  writeData(wb, "Results",
+  save_workbook(wb, file, add_vapro_sheet(wb, "Results", model, result_val))
+}
+
+add_vapro_sheet <- function(wb, sheet, model, result_val) {
+  addWorksheet(wb, sheet)
+  writeData(wb, sheet,
     paste0("Model: ", model, " (VAPRO)"),
     startCol = 1,
     startRow = 1
@@ -407,11 +417,11 @@ download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
 
   curr_row <- 3
   data_trajectories <- result_val$data
-  writeData(wb, "Results", data_trajectories, startRow = curr_row)
+  writeData(wb, sheet, data_trajectories, startRow = curr_row)
   curr_row <- curr_row + dim(data_trajectories)[1] + 5
 
   parameter <- result_val$parameter
-  writeData(wb, "Results", parameter, startRow = curr_row)
+  writeData(wb, sheet, parameter, startRow = curr_row)
   curr_row <- curr_row + dim(parameter)[1] + 3
 
   bounds <- data.frame(
@@ -419,11 +429,11 @@ download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
     value = c(result_val$lowerBounds[[1]], result_val$upperBounds[[1]])
   )
   names(bounds)[2] <- names(result_val$lowerBounds)[1]
-  writeData(wb, "Results", bounds, startRow = curr_row)
+  writeData(wb, sheet, bounds, startRow = curr_row)
   curr_row <- curr_row + dim(bounds)[1] + 5
 
   metrices <- result_val$metrices
-  writeData(wb, "Results", metrices, startRow = curr_row)
+  writeData(wb, sheet, metrices, startRow = curr_row)
   curr_row <- curr_row + dim(metrices)[1] + 5
 
   tempfile_plots <- list()
@@ -433,7 +443,7 @@ download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
     plot = result_val$d_hd_plot, width = 15, height = 15, limitsize = FALSE
   )
   tempfile_plots[[1]] <- d_hd_plot_file
-  insertImage(wb, "Results", d_hd_plot_file, startRow = curr_row)
+  insertImage(wb, sheet, d_hd_plot_file, startRow = curr_row)
   curr_row <- curr_row + 15
 
   ps <- result_val$signal_plots
@@ -441,7 +451,7 @@ download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
     plot_file <- tempfile(fileext = ".png")
     ggsave(plot_file, plot = ps[[i]], width = 15, height = 15, limitsize = FALSE)
     tempfile_plots[[length(tempfile_plots) + 1]] <- plot_file
-    insertImage(wb, "Results", plot_file, startRow = curr_row)
+    insertImage(wb, sheet, plot_file, startRow = curr_row)
     curr_row <- curr_row + 15
   }
 
@@ -450,26 +460,24 @@ download_file_vapro <- function(model, file, result_val, uncertainty = NULL) {
     nGrid = result_val$nGrid
   )
   writeData(
-    wb, "Results",
+    wb, sheet,
     add_info,
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     as.data.frame(R.Version()),
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     paste0("tsf version: ", packageVersion("tsf")),
     startRow = curr_row
   )
 
-  add_uncertainty_sheet(wb, uncertainty)
-  openxlsx::saveWorkbook(wb, file)
-  lapply(tempfile_plots, unlink)
+  tempfile_plots
 }
 
 download_csv_vapro <- function(model, file, result_val) {
@@ -531,20 +539,24 @@ create_df_for_batch <- function(list, what) {
   return(df)
 }
 
-insert_plot_batch <- function(wb, p, start_row, env_files) {
+insert_plot_batch <- function(wb, sheet, p, start_row, env_files) {
   f <- tempfile(fileext = ".png")
   ggsave(f, plot = p, dpi = 600)
-  insertImage(wb, "Results", f, startRow = start_row)
+  insertImage(wb, sheet, f, startRow = start_row)
   env_files$l <- c(env_files$l, f)
   start_row + 20
 }
 
-download_batch_file <- function(model, file, list, uncertainty = NULL) {
+download_batch_file <- function(model, file, list) {
+  wb <- openxlsx::createWorkbook()
+  save_workbook(wb, file, add_batch_sheet(wb, "Results", model, list))
+}
+
+add_batch_sheet <- function(wb, sheet, model, list) {
   env_files <- new.env(); env_files$l <- list()
   result_val <- list[[1]]
-  wb <- openxlsx::createWorkbook()
-  addWorksheet(wb, "Results")
-  writeData(wb, "Results",
+  addWorksheet(wb, sheet)
+  writeData(wb, sheet,
     paste0("Model: ", model),
     startCol = 1,
     startRow = 1
@@ -552,11 +564,11 @@ download_batch_file <- function(model, file, list, uncertainty = NULL) {
 
   curr_row <- 3
   data_trajectories <- create_df_for_batch(result_val, "states")
-  writeData(wb, "Results", data_trajectories, startRow = curr_row)
+  writeData(wb, sheet, data_trajectories, startRow = curr_row)
   curr_row <- curr_row + dim(data_trajectories)[1] + 5
 
   parameter <- create_df_for_batch(result_val, "params")
-  writeData(wb, "Results", parameter, startRow = curr_row)
+  writeData(wb, sheet, parameter, startRow = curr_row)
   curr_row <- curr_row + dim(parameter)[1] + 5
 
   lb <- as.data.frame(t(result_val$lowerBounds))
@@ -564,30 +576,30 @@ download_batch_file <- function(model, file, list, uncertainty = NULL) {
   ub <- as.data.frame(t(result_val$upperBounds))
   ub$info <- "Upper bounds"
   boundaries <- rbind(lb, ub)
-  writeData(wb, "Results", boundaries, startRow = curr_row)
+  writeData(wb, sheet, boundaries, startRow = curr_row)
   curr_row <- curr_row + dim(boundaries)[1] + 5
 
   metrices <- create_df_for_batch(result_val, "metrices")
-  writeData(wb, "Results", metrices, startRow = curr_row)
+  writeData(wb, sheet, metrices, startRow = curr_row)
   curr_row <- curr_row + dim(metrices)[1] + 5
 
   # Ka plots
   ka_plots <- list$ka_plots
-  curr_row <- insert_plot_batch(wb, ka_plots[[1]], curr_row, env_files)
+  curr_row <- insert_plot_batch(wb, sheet, ka_plots[[1]], curr_row, env_files)
   for (i in seq_len(length(ka_plots[[2]]))) {
-    curr_row <- insert_plot_batch(wb, ka_plots[[2]][[i]], curr_row, env_files)
+    curr_row <- insert_plot_batch(wb, sheet, ka_plots[[2]][[i]], curr_row, env_files)
   }
 
   hd_d_dataset_plots <- list$hd_d_plots
   for (i in seq_len(length(hd_d_dataset_plots))) {
-    curr_row <- insert_plot_batch(wb, hd_d_dataset_plots[[i]], curr_row, env_files)
+    curr_row <- insert_plot_batch(wb, sheet, hd_d_dataset_plots[[i]], curr_row, env_files)
   }
 
   I_plots <- list$i_param_plots
   for (i in seq_len(length(I_plots))) {
     ps_per_signal <- I_plots[[i]]
     for (j in seq_len(length(ps_per_signal))) {
-      curr_row <- insert_plot_batch(wb, ps_per_signal[[j]], curr_row, env_files)
+      curr_row <- insert_plot_batch(wb, sheet, ps_per_signal[[j]], curr_row, env_files)
     }
   }
 
@@ -595,7 +607,7 @@ download_batch_file <- function(model, file, list, uncertainty = NULL) {
   for (i in seq_len(length(Sig_plots))) {
     ps_per_signal <- Sig_plots[[i]]
     for (j in seq_len(length(ps_per_signal))) {
-      curr_row <- insert_plot_batch(wb, ps_per_signal[[j]], curr_row, env_files)
+      curr_row <- insert_plot_batch(wb, sheet, ps_per_signal[[j]], curr_row, env_files)
     }
   }
 
@@ -611,7 +623,7 @@ download_batch_file <- function(model, file, list, uncertainty = NULL) {
     )
   )
   writeData(
-    wb, "Results",
+    wb, sheet,
     add_info,
     startRow = curr_row
   )
@@ -622,24 +634,42 @@ download_batch_file <- function(model, file, list, uncertainty = NULL) {
     as.data.frame()
   names(seeds) <- "Seeds"
   writeData(
-    wb, "Results",
+    wb, sheet,
     seeds,
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     as.data.frame(R.Version()),
     startRow = curr_row
   )
   curr_row <- curr_row + 5
 
-  writeData(wb, "Results",
+  writeData(wb, sheet,
     paste0("tsf version: ", packageVersion("tsf")),
     startRow = curr_row
   )
 
-  add_uncertainty_sheet(wb, uncertainty)
-  openxlsx::saveWorkbook(wb, file)
-  lapply(env_files$l, unlink)
+  env_files$l
+}
+
+vapro_batch_table <- function(results) {
+  rows <- lapply(seq_along(results), function(i) {
+    res <- results[[i]]
+    if (is.null(res)) {
+      return(NULL)
+    }
+    cbind(dataset = i, res$parameter, res$metrices)
+  })
+  Reduce(rbind, Filter(Negate(is.null), rows))
+}
+
+add_sensitivity_sheet <- function(wb, sheet, sensi_result) {
+  # rownames are the Sobol terms
+  add_table_sheet(wb, sheet, sensi_result, rowNames = TRUE)
+  plot_file <- tempfile(fileext = ".png")
+  ggsave(plot_file, plot = plot_sensitivity_result(sensi_result), width = 8, height = 5)
+  insertImage(wb, sheet, plot_file, startRow = nrow(sensi_result) + 4, width = 8, height = 5)
+  plot_file
 }
