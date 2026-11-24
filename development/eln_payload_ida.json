@@ -3,11 +3,19 @@
   "request_id": "9d01dbe1-f513-4092-a165-16657c5a6edd",
   "columnOrder": [
     "metadata.group",
-    "reactants.734.amount",
+    "reactants.734.concentration",
     "products.735.volume"
   ],
   "segment": {
     "Mol interactions": {
+      "general": {
+        "Technique": {
+          "label": "Technique",
+          "value": "ABS",
+          "unit": null,
+          "type": "select"
+        }
+      },
       "binding_props": {
         "Ka": {
           "label": "Ka",
@@ -227,7 +235,7 @@
             "unit": null
           },
           "concentration": {
-            "value": 0,
+            "value": 10,
             "unit": "mol/l"
           },
           "aux": {
@@ -314,7 +322,7 @@
             "unit": null
           },
           "concentration": {
-            "value": 0,
+            "value": 100,
             "unit": "mol/l"
           },
           "aux": {

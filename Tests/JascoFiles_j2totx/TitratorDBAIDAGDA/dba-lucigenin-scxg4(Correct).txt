@@ -1,0 +1,98 @@
+TITLE	
+DATA TYPE	FLUORESCENCE SPECTRUM
+ORIGIN	JASCO
+OWNER	
+DATE	26/09/21
+TIME	16:50:18
+SPECTROMETER/DATA SYSTEM	
+LOCALE	1031
+XUNITS	Concentration [umol/L]
+YUNITS	INTENSITY
+FIRSTX	    0.0000
+LASTX	    3.3962
+NPOINTS	      31
+XYDATA
+0.0000	1191.75
+0.1198	1171.48
+0.2390	1067.62
+0.3579	940.725
+0.4762	828.723
+0.5941	719.648
+0.7115	611.053
+0.8284	517.687
+0.9449	436.617
+1.0609	375.107
+1.1765	315.07
+1.2916	262.117
+1.4063	222.031
+1.5205	192.298
+1.6342	171.906
+1.7476	154.025
+1.8605	138.024
+1.9729	128.094
+2.0849	117.601
+2.1965	110.208
+2.3077	104.987
+2.4184	97.0298
+2.5287	90.8444
+2.6386	89.5723
+2.7481	86.9336
+2.8571	83.1168
+2.9658	80.171
+3.0740	75.9006
+3.1818	75.319
+3.2892	72.1734
+3.3962	70.7449
+
+##### Extended Information
+[Comments]
+Sample name
+Comment
+User
+Division
+Company	KIT
+
+[Detailed Information]
+Creation date	21.09.2026 16:50
+
+Data array type	Non-linear data array
+Horizontal axis	Concentration [umol/L]
+Vertical axis	Int.
+Start	0 umol/L
+End	3.39623 umol/L
+Data points	31      
+
+[Measurement Information]
+Instrument name	FP8300-titrator
+Model name	FP-8300
+Serial No.	C048861450
+
+Accessory	STR-812
+Accessory S/N	A006461514
+
+Accessory	ATS-827
+Accessory S/N	A001061572
+
+Photometric mode	Em intensity
+Ex bandwidth	2.5 nm
+Em bandwidth	2.5 nm
+Response	1 sec
+Sensitivity	High
+Ex wavelength	410.0 nm
+Em wavelength	505.0 nm
+No. of cycles	1
+Shutter control	Open only for measurement
+Light source	Xe lamp
+Filter	Use
+
+Titration mode	Titration times
+Stage(1)	Target times 30 times, S1 0.004 mL, S2 0.01 mL
+
+Sample conc.	Cell: 0.7 umol/L, S1: 0 umol/L, S2: 0 umol/L
+Titrant conc.	Cell: 0 umol/L, S1: 60 umol/L, S2: 0 umol/L
+
+Initial sample cell	2 mL
+Sample cell range	1.5 - 3 mL
+Syringe#1 range	0 - 1 mL
+Syringe#2 range	0 - 1 mL
+Syringe valve dir.	S1: Valve B, S2: Valve B

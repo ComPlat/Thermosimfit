@@ -5,19 +5,25 @@ namespace etr {
 
 // is.na
 // -----------------------------------------------------------------------------------------------------------
+// R: is.na(NaN) is TRUE; the isNA() member only checks the NA sentinel
+template <typename V> inline bool is_na_or_nan(const V& v) {
+  if constexpr (requires { v.isNaN(); }) {
+    return v.isNA() || v.isNaN();
+  } else {
+    return v.isNA();
+  }
+}
 template <typename T> requires IsArithV<T> inline Logical isNA(const T inp) {
-  const auto val = get_scalar_val(inp);
-  return val.isNA();
+  return is_na_or_nan(get_scalar_val(inp));
 }
 template <typename T> requires IsArithRefV<T> inline Logical isNA(const T inp) {
-  const auto val = get_scalar_val(inp);
-  return val.isNA();
+  return is_na_or_nan(get_scalar_val(inp));
 }
 template <typename T> requires IsArray<T> inline auto isNA(const T &inp) {
   Array<Logical, Buffer<Logical, RBufferTrait>> res( SI{inp.size()});
   res.dim = Dim{inp.size()};
   for (std::size_t i = 0; i < res.size(); i++) {
-    res.set(i, get_scalar_val(inp.get(i)).isNA());
+    res.set(i, is_na_or_nan(get_scalar_val(inp.get(i))));
   }
   return res;
 }
@@ -129,10 +135,24 @@ template <typename T> requires IsArray<T> inline Integer ncol(const T& inp) {
 
 // max & min -- return the selected element (keeps AD); any NA -> NA (na.rm = FALSE)
 // -----------------------------------------------------------------------------------------------------------
+// R: max/min of numeric(0) is -Inf/Inf with a warning; for int/logical R returns a double, so error here
+template <typename Type> inline Type empty_extreme(double v, const char* msg) {
+  if constexpr (IS<Type, Integer> || IS<Type, Logical>) {
+    ass(false, std::string("Error in ") + msg + ": argument is of length 0");
+    return Type{};
+  } else {
+    raise_warning(std::string("no non-missing arguments to ") + msg + "; returning " + (v < 0 ? "-Inf" : "Inf"));
+    if constexpr (IS<Type, Dual>) {
+      return Dual(v, 0.0);
+    } else {
+      return Type(v);
+    }
+  }
+}
 template <typename T> requires IsScalarLike<T> inline auto max(const T inp) { return inp; }
 template <typename T> requires IsArray<T> inline auto max(const T &inp) {
   using Type = typename ExtractDataType<Decayed<T>>::value_type;
-  ass<"Error in max: argument is of length 0">(inp.size() > 0);
+  if (inp.size() == 0) [[unlikely]] return empty_extreme<Type>(-std::numeric_limits<double>::infinity(), "max");
   Type res = inp.get(0);
   if (get_scalar_val(res).isNA()) return res;
   for (std::size_t i = 1; i < inp.size(); i++) {
@@ -145,7 +165,7 @@ template <typename T> requires IsArray<T> inline auto max(const T &inp) {
 template <typename T> requires IsScalarLike<T> inline auto min(const T inp) { return inp; }
 template <typename T> requires IsArray<T> inline auto min(const T &inp) {
   using Type = typename ExtractDataType<Decayed<T>>::value_type;
-  ass<"Error in min: argument is of length 0">(inp.size() > 0);
+  if (inp.size() == 0) [[unlikely]] return empty_extreme<Type>(std::numeric_limits<double>::infinity(), "min");
   Type res = inp.get(0);
   if (get_scalar_val(res).isNA()) return res;
   for (std::size_t i = 1; i < inp.size(); i++) {
@@ -262,12 +282,19 @@ template <typename T> requires IsScalarLike<T> inline auto sum(const T inp) {
 }
 template <typename T> requires IsArray<T> inline auto sum(const T &inp) {
   using Inner = typename ExtractDataType<Decayed<T>>::value_type;
-  if constexpr (IS<Inner, Logical>) {
-    Integer acc(0);
+  if constexpr (IS<Inner, Logical> || IS<Inner, Integer>) {
+    // int64 like R; R would return a double on overflow, but the type is fixed at translation time
+    std::int64_t acc = 0;
     for (std::size_t i = 0; i < inp.size(); i++) {
-      acc = acc + inp.get(i);
+      const auto v = get_scalar_val(inp.get(i));
+      if (v.isNA()) return Integer::NA();
+      acc += v.val;
     }
-    return acc;
+    if (acc > std::numeric_limits<int>::max() || acc < -std::numeric_limits<int>::max()) {
+      raise_warning("integer overflow - use sum(as.numeric(.))");
+      return Integer::NA();
+    }
+    return Integer(static_cast<int>(acc));
   } else {
     Inner acc(0);
     for (std::size_t i = 0; i < inp.size(); i++) {

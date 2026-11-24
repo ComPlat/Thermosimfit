@@ -1,0 +1,99 @@
+{
+  "profileId": "343ec265-b3eb-4e74-888c-c12dffe23d7a",
+  "ols": null,
+  "matches": [],
+  "tablesCount": 7,
+  "tables": [
+    {
+      "fileName": "data/table_01.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "70 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL70",
+        "volume_total_uL": "70",
+        "volume_uL": "70"
+      }
+    },
+    {
+      "fileName": "data/table_02.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "220 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL220",
+        "volume_total_uL": "220",
+        "volume_uL": "220"
+      }
+    },
+    {
+      "fileName": "data/table_03.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "120 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL120",
+        "volume_total_uL": "120",
+        "volume_uL": "120"
+      }
+    },
+    {
+      "fileName": "data/table_04.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "10 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL10",
+        "volume_total_uL": "10",
+        "volume_uL": "10"
+      }
+    },
+    {
+      "fileName": "data/table_05.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "30 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL30",
+        "volume_total_uL": "30",
+        "volume_uL": "30"
+      }
+    },
+    {
+      "fileName": "data/table_06.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "0 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL0",
+        "volume_total_uL": "0",
+        "volume_uL": "0"
+      }
+    },
+    {
+      "fileName": "data/table_07.jdx",
+      "header": {
+        "DATA CLASS": "XYPOINTS",
+        "DATA TYPE": "fluorescence spectrum",
+        "XUNITS": "wavelength (nm)",
+        "YUNITS": "ARBITRARY UNITS",
+        "volume": "50 \u00b5L",
+        "sample": "2306-bccb7je2uM-Tyramine-uL50",
+        "volume_total_uL": "50",
+        "volume_uL": "50"
+      }
+    }
+  ]
+}

@@ -1,0 +1,9 @@
+{
+  "analysis": "Binding Isotherm",
+  "model": "IDA",
+  "Ka": 120000,
+  "ka_uncertainty": 3000,
+  "ka_lower": 117000,
+  "ka_upper": 123000,
+  "uncertainty_method": "PSO batch uncertainty"
+}

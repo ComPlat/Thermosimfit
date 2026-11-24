@@ -5,7 +5,7 @@ ast2ast::make_package(
     "loss_fct_ida_a2a", "grid_search_ida_a2a", "loss_fct_pso_ida_a2a",
     "loss_fct_gda_a2a", "grid_search_gda_a2a", "loss_fct_pso_gda_a2a"
   ),
-  package_dir = "tsf"
+  package_dir = "tsf", debug = FALSE
 )
 roxygen2::roxygenise("tsf")
 install.packages("tsf", repos = NULL, type = "source")

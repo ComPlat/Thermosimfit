@@ -3,11 +3,19 @@
   "request_id": "8ee3fc32-5d68-4d41-9051-3d7bc530ecb7",
   "columnOrder": [
     "metadata.group",
-    "reactants.730.amount",
+    "reactants.730.concentration",
     "products.731.volume"
   ],
   "segment": {
     "Mol interactions": {
+      "general": {
+        "Technique": {
+          "label": "Technique",
+          "value": "ABS",
+          "unit": null,
+          "type": "select"
+        }
+      },
       "binding_props": {
         "Ka": {
           "label": "Ka",
@@ -227,7 +235,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 1,
             "unit": "mol/l"
           },
           "aux": {
@@ -314,7 +322,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 2,
             "unit": "mol/l"
           },
           "aux": {
@@ -401,7 +409,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 3,
             "unit": "mol/l"
           },
           "aux": {
@@ -488,7 +496,7 @@
             "unit": null
           },
           "concentration": {
-            "value": 0,
+            "value": 4,
             "unit": "mol/l"
           },
           "aux": {
@@ -575,7 +583,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 2,
             "unit": "mol/l"
           },
           "aux": {
@@ -662,7 +670,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 0,
             "unit": "mol/l"
           },
           "aux": {
@@ -749,7 +757,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 4,
             "unit": "mol/l"
           },
           "aux": {
@@ -836,7 +844,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 3,
             "unit": "mol/l"
           },
           "aux": {
@@ -923,7 +931,7 @@
             "unit": null
           },
           "concentration": {
-            "value": null,
+            "value": 1,
             "unit": "mol/l"
           },
           "aux": {

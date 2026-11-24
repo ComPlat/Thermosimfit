@@ -8,8 +8,10 @@ eln_value <- function(field) {
 
 eln_check_segment <- function(seg) {
   technique <- seg$general$Technique$value
-  # `general` is not exported by labimotion yet; only reject when it is present
-  if (!is.null(technique) && !identical(technique, "") && technique != "ABS") {
+  if (is.null(technique) || identical(technique, "")) {
+    return(ErrorClass$new("Technique is missing. Only ABS is supported"))
+  }
+  if (technique != "ABS") {
     return(ErrorClass$new(paste0("Technique ", technique, " is not supported. Only ABS is supported")))
   }
   stoich <- c("molecule_stoich", "partner_stoich", "cofactor_stoich", "indicator_stoich")
@@ -63,11 +65,38 @@ eln_xy_columns <- function(column_order) {
       length(x), " and ", length(y)
     )))
   }
+  if (x[[1]][3] != "concentration") {
+    return(ErrorClass$new(paste0(
+      "The material column (x) has to be a concentration but is ", x[[1]][3]
+    )))
+  }
   list(x = x[[1]], y = y[[1]])
 }
 
 eln_cell <- function(row, col) {
   eln_value(row[[col[1]]][[col[2]]][[col[3]]])
+}
+
+# Thermosimfit is unitless, so every concentration has to use the same unit.
+# Segment fields name it by value_system (mol_l), variations by string (mol/l).
+eln_check_units <- function(variations, x_col, partners) {
+  x_units <- unique(vapply(variations, function(r) {
+    r[[x_col[1]]][[x_col[2]]][[x_col[3]]]$unit %||% "none"
+  }, character(1)))
+  if (!identical(x_units, "mol/l")) {
+    return(ErrorClass$new(paste0(
+      "The concentrations of the material column (x) have to be in mol/l but are in ",
+      paste(x_units, collapse = ", ")
+    )))
+  }
+  for (p in c("Molecule", "Partner", "Cofactor", "Indicator")) {
+    if (is.na(eln_value(partners[[p]]))) next
+    unit <- partners[[p]]$unit %||% "none"
+    if (unit != "mol_l") {
+      return(ErrorClass$new(paste0(p, " has to be in mol/l but is in ", unit)))
+    }
+  }
+  TRUE
 }
 
 eln_xy_dfs <- function(variations, cols) {
@@ -115,6 +144,10 @@ parse_eln_payload <- function(src) {
   cols <- eln_xy_columns(payload$columnOrder)
   if (is(cols, "ErrorClass")) {
     return(cols)
+  }
+  units <- eln_check_units(payload$variations, cols$x, seg$bind_partners)
+  if (is(units, "ErrorClass")) {
+    return(units)
   }
   list(
     model = inferred$model,

@@ -29,8 +29,9 @@ Imports:
   nnls,
   jsonlite,
   Rcpp
-LinkingTo: Rcpp, RcppThread
-Suggests: knitr, rmarkdown, tinytest, shinytest2, COMELN
+LinkingTo: Rcpp, RcppThread, sundials
+URL: https://konrad1991.r-universe.dev/tsf
+Suggests: knitr, rmarkdown, tinytest, shinytest2, COMELN, ast2ast
 VignetteBuilder: knitr
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)

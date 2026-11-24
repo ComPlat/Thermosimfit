@@ -1,0 +1,104 @@
+TITLE	100umCB7-in5umberberin_2
+DATA TYPE	FLUORESCENCE SPECTRUM
+ORIGIN	JASCO
+OWNER	
+DATE	26/06/23
+TIME	12:01:19
+SPECTROMETER/DATA SYSTEM	
+LOCALE	1031
+RESOLUTION	
+DELTAX	1
+XUNITS	 Times [Counts]
+YUNITS	INTENSITY
+FIRSTX	    0.0000
+LASTX	   30.0000
+NPOINTS	      31
+FIRSTY	   624.46442
+MAXY	   624.46442
+MINY	    46.90605
+XYDATA
+0.0000	624.464
+1.0000	614.119
+2.0000	574.07
+3.0000	528.153
+4.0000	482.195
+5.0000	419.482
+6.0000	373.636
+7.0000	326.759
+8.0000	279.482
+9.0000	237.093
+10.0000	195.085
+11.0000	172.044
+12.0000	148.92
+13.0000	130.397
+14.0000	119.693
+15.0000	104.718
+16.0000	93.6773
+17.0000	86.6333
+18.0000	79.4875
+19.0000	77.9062
+20.0000	69.2468
+21.0000	65.8699
+22.0000	60.9995
+23.0000	58.9888
+24.0000	55.3672
+25.0000	53.8624
+26.0000	54.2124
+27.0000	49.9465
+28.0000	51.6665
+29.0000	46.906
+30.0000	47.6367
+
+##### Extended Information
+[Comments]
+Sample name	100umCB7-in5umberberin_2
+Comment	2mlpb, 5um berberberin, 100um cb7, 10µL every 20s
+User
+Division
+Company	KIT
+
+[Detailed Information]
+Creation date	23.06.2026 12:01
+
+Data array type	Linear data array
+Horizontal axis	 Times [Counts]
+Vertical axis	Int.
+Start	0 Counts
+End	30 Counts
+Data interval	1 Counts
+Data points	31      
+
+[Measurement Information]
+Instrument name	FP8300-titrator
+Model name	FP-8300
+Serial No.	C048861450
+
+Accessory	STR-812
+Accessory S/N	A006461514
+
+Accessory	ATS-827
+Accessory S/N	A001061572
+
+Photometric mode	Em intensity
+Ex bandwidth	1 nm
+Em bandwidth	2.5 nm
+Response	1 sec
+Sensitivity	High
+Ex wavelength	345.0 nm
+Em wavelength	488.0 nm
+No. of cycles	1
+Shutter control	Open only for measurement
+Light source	Xe lamp
+Filter	Use
+
+Titration mode	Titration times
+Stage(1)	Target times 30 times, S1 0.005 mL, S2 0.01 mL
+
+Sample conc.	Cell: 2 umol/L, S1: 0 umol/L, S2: 0 umol/L
+Titrant conc.	Cell: 0 umol/L, S1: 100 umol/L, S2: 0 umol/L
+
+Initial sample cell	2 mL
+Sample cell range	1.5 - 3 mL
+Syringe#1 range	0 - 1 mL
+Syringe#2 range	0 - 1 mL
+Syringe valve dir.	S1: Valve B, S2: Valve B
