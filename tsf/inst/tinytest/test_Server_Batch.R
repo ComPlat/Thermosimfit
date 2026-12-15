@@ -11,25 +11,25 @@ file.create(progress_file)
 cases <- list(
   HG = list(
     path = system.file("examples", "DBAHostConstBatch.txt", package = "tsf"),
-    extra_inputs = list(H0_batch = "5"),
+    extra_inputs = list(H0 = "5"),
     bound_prefix = "kHD",
     lb = c(1, 0, 0, 0), ub = c(10^9, 1, 1e6, 1e6)
   ),
   DBA = list(
     path = system.file("examples", "DBADyeConstBatch.txt", package = "tsf"),
-    extra_inputs = list(D0_batch = "5"),
+    extra_inputs = list(D0 = "5"),
     bound_prefix = "kHD",
     lb = c(1, 0, 1e2, 1e2), ub = c(1e8, 1e4, 1e8, 1e8)
   ),
   IDA = list(
     path = system.file("examples", "IDABatch.csv", package = "tsf"),
-    extra_inputs = list(H0_batch = "5", D0_batch = "6", kHD_batch = "700000"),
+    extra_inputs = list(H0 = "5", D0 = "6", kHD = "700000"),
     bound_prefix = "kHG",
     lb = c(1, 0, 0, 0), ub = c(10^9, 1, 1e5, 1e5)
   ),
   GDA = list(
     path = system.file("examples", "GDABatch.txt", package = "tsf"),
-    extra_inputs = list(H0_batch = "1.65", G0_batch = "1.8", kHD_batch = "1.7e7"),
+    extra_inputs = list(H0 = "1.65", G0 = "1.8", kHD = "1.7e7"),
     bound_prefix = "kHG",
     lb = c(1, 0, 0, 0), ub = c(10^9, 1, 1e6, 1e6)
   )
@@ -40,8 +40,8 @@ run_batch_case <- function(case_name) {
   df_list <- suppressWarnings(tsf:::importDataBatch(cfg$path))
   state <- tsf:::create_state()
   state$data <- tsf:::input_data(df_list, batch = TRUE)
-  lb_input <- paste0(cfg$bound_prefix, "_lb_batch")
-  ub_input <- paste0(cfg$bound_prefix, "_ub_batch")
+  lb_input <- paste0(cfg$bound_prefix, "_lb")
+  ub_input <- paste0(cfg$bound_prefix, "_ub")
 
   out <- NULL
   shiny::testServer(

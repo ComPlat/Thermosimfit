@@ -117,9 +117,7 @@ eln_prefill_inputs <- function(session, model, constants) {
   for (name in names(constants)) {
     value <- constants[[name]]
     if (is.na(value)) next
-    for (suffix in c("", "_vapro", "_batch", "_vapro_batch")) {
-      updateTextInput(session, paste0(model, "-", name, suffix), value = format(value))
-    }
+    updateTextInput(session, paste0(model, "-", name), value = format(value))
   }
 }
 

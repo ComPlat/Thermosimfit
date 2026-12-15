@@ -30,9 +30,8 @@ shiny::testServer(
   {
     # Drive a VAPRO Optimization to completion first (needed by VAPRO
     # Uncertainty, which reuses its lb/ub/additionalParameters/nGrid).
-    session$setInputs(H0_vapro = "5", D0_vapro = "6", kHD_vapro = "700000")
-    session$setInputs(nGrid = 200, error_calc_fct_vapro = "rel. Error",
-      kHG_lb_vapro = "1", kHG_ub_vapro = "1e9")
+    session$setInputs(H0 = "5", D0 = "6", kHD = "700000")
+    session$setInputs(nGrid = 200, kHG_lb = "1", kHG_ub = "1e9")
     session$setInputs(Start_Vapro_Opti = 1)
     for (i in 1:60) {
       Sys.sleep(0.25)
@@ -40,6 +39,8 @@ shiny::testServer(
       if (vapro_collected()) break
     }
 
+    # Uncertainty has to use the settings of the fit, not the current inputs
+    session$setInputs(H0 = "", kHG_lb = "", nGrid = NA)
     session$setInputs(vapro_unc_nBoot = 10)
     session$setInputs(Start_Vapro_Uncertainty = 1)
     for (i in 1:60) {

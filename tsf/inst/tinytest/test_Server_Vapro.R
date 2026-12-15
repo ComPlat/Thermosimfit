@@ -20,22 +20,22 @@ file.create(progress_file)
 cases <- list(
   HG = list(
     path = system.file("examples", "dba_dye_const.txt", package = "tsf"),
-    extra_inputs = list(H0_vapro = "5"),
+    extra_inputs = list(H0 = "5"),
     bound_prefix = "kHD"
   ),
   DBA = list(
     path = system.file("examples", "dba_dye_const.txt", package = "tsf"),
-    extra_inputs = list(D0_vapro = "5"),
+    extra_inputs = list(D0 = "5"),
     bound_prefix = "kHD"
   ),
   IDA = list(
     path = system.file("examples", "IDA.txt", package = "tsf"),
-    extra_inputs = list(H0_vapro = "5", D0_vapro = "6", kHD_vapro = "700000"),
+    extra_inputs = list(H0 = "5", D0 = "6", kHD = "700000"),
     bound_prefix = "kHG"
   ),
   GDA = list(
     path = system.file("examples", "GDA.txt", package = "tsf"),
-    extra_inputs = list(H0_vapro = "1.65", G0_vapro = "1.8", kHD_vapro = "1.7e7"),
+    extra_inputs = list(H0 = "1.65", G0 = "1.8", kHD = "1.7e7"),
     bound_prefix = "kHG"
   )
 )
@@ -43,8 +43,8 @@ cases <- list(
 run_vapro_case <- function(case_name) {
   cfg <- cases[[case_name]]
   state <- make_state(cfg$path)
-  lb_input <- paste0(cfg$bound_prefix, "_lb_vapro")
-  ub_input <- paste0(cfg$bound_prefix, "_ub_vapro")
+  lb_input <- paste0(cfg$bound_prefix, "_lb")
+  ub_input <- paste0(cfg$bound_prefix, "_ub")
 
   out <- NULL
   shiny::testServer(
@@ -56,7 +56,7 @@ run_vapro_case <- function(case_name) {
     {
       do.call(session$setInputs, cfg$extra_inputs)
 
-      inputs <- list(nGrid = 20, error_calc_fct_vapro = "rel. Error")
+      inputs <- list(nGrid = 20)
       inputs[[lb_input]] <- "1"
       inputs[[ub_input]] <- "1e9"
       do.call(session$setInputs, inputs)

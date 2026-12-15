@@ -66,11 +66,11 @@ help_button <- function(input_id) {
   )
 }
 
-const_inputs <- function(id, spec, suffix) {
+const_inputs <- function(id, spec) {
   inputs <- Map(function(name, label) {
-    textInput(NS(id, paste0(name, suffix)), label, value = "0", width = "100%")
+    textInput(NS(id, name), label, value = "0", width = "100%")
   }, names(spec$consts), spec$consts)
-  sidebar_section("Parameter", unname(inputs))
+  tagList(unname(inputs))
 }
 
 ka_label <- function(spec, bound) {
@@ -80,10 +80,19 @@ ka_label <- function(spec, bound) {
   ))
 }
 
-ka_bound_inputs <- function(id, spec, suffix) {
+ka_bound_inputs <- function(id, spec) {
   tagList(
-    textInput(NS(id, paste0(spec$ka, "_lb", suffix)), ka_label(spec, "lower"), value = 10, width = "100%"),
-    textInput(NS(id, paste0(spec$ka, "_ub", suffix)), ka_label(spec, "upper"), value = 1e08, width = "100%")
+    textInput(NS(id, paste0(spec$ka, "_lb")), ka_label(spec, "lower"), value = 10, width = "100%"),
+    textInput(NS(id, paste0(spec$ka, "_ub")), ka_label(spec, "upper"), value = 1e08, width = "100%")
+  )
+}
+
+# Shared by PSO and VAPRO, single and batch runs
+experiment_section <- function(id, spec) {
+  conditionalPanel(
+    condition = "['optimize', 'batch'].includes(input.Method == 'vapro' ? input.vapro_task : input.pso_task)",
+    ns = NS(id),
+    sidebar_section("Experiment", const_inputs(id, spec), ka_bound_inputs(id, spec))
   )
 }
 
@@ -106,14 +115,13 @@ pso_advanced_options <- function(id, suffix) {
   )
 }
 
-vapro_advanced_options <- function(id, ngrid_id, suffix) {
+vapro_advanced_options <- function(id, ngrid_id) {
   bslib::accordion(
     open = FALSE,
     class = "mb-2",
     bslib::accordion_panel(
       "Advanced options",
-      numericInput(NS(id, ngrid_id), "Number of VAPRO grid points", value = 1000),
-      selectInput(NS(id, paste0("error_calc_fct", suffix)), "Function to calculate the error:", ERROR_FCTS)
+      numericInput(NS(id, ngrid_id), "Number of VAPRO grid points", value = 1000)
     )
   )
 }
@@ -138,23 +146,13 @@ save_section <- function(id, button, label, file_type = NULL) {
   )
 }
 
-pso_sidebar <- function(id, spec, suffix, bounds_output, help_id) {
+pso_sidebar <- function(id, suffix, bounds_output, help_id) {
   tagList(
-    const_inputs(id, spec, suffix),
     sidebar_section(
-      tagList("Boundaries", help_button(NS(id, help_id))),
-      ka_bound_inputs(id, spec, suffix),
+      tagList("Signal boundaries", help_button(NS(id, help_id))),
       uiOutput(NS(id, bounds_output))
     ),
     pso_advanced_options(id, suffix)
-  )
-}
-
-vapro_sidebar <- function(id, spec, suffix, ngrid_id) {
-  tagList(
-    const_inputs(id, spec, suffix),
-    sidebar_section("Boundaries", ka_bound_inputs(id, spec, suffix)),
-    vapro_advanced_options(id, ngrid_id, suffix)
   )
 }
 
@@ -201,9 +199,10 @@ modelSidebarUI <- function(id) {
   ns <- NS(id)
   conditionalPanel(
     condition = sprintf("input.Sidebar == '%s'", id),
+    experiment_section(id, spec),
     task_panel("pso", "optimize",
       ns = ns,
-      pso_sidebar(id, spec, "", "BOUNDS_I", "helpButton"),
+      pso_sidebar(id, "", "BOUNDS_I", "helpButton"),
       sidebar_section("Run", run_buttons(id, "Start_Opti", "Start optimization", "cancel", "Stop optimization")),
       save_section(id, "download", "Save result of optimization", "file_type")
     ),
@@ -224,7 +223,7 @@ modelSidebarUI <- function(id) {
     ),
     task_panel("pso", "batch",
       ns = ns,
-      pso_sidebar(id, spec, "_batch", "BOUNDS_I_BATCH", "helpButton_batch"),
+      pso_sidebar(id, "_batch", "BOUNDS_I_BATCH", "helpButton_batch"),
       sidebar_section(
         "Run",
         numericInput(NS(id, "NumRepDataset"),
@@ -252,7 +251,7 @@ modelSidebarUI <- function(id) {
     ),
     task_panel("vapro", "optimize",
       ns = ns,
-      vapro_sidebar(id, spec, "_vapro", "nGrid"),
+      vapro_advanced_options(id, "nGrid"),
       sidebar_section("Run", run_buttons(id, "Start_Vapro_Opti", "Start VAPRO optimization", "cancel_vapro", "Stop optimization")),
       save_section(id, "download_vapro", "Save result of optimization", "file_type_vapro")
     ),
@@ -271,7 +270,7 @@ modelSidebarUI <- function(id) {
     ),
     task_panel("vapro", "batch",
       ns = ns,
-      vapro_sidebar(id, spec, "_vapro_batch", "nGrid_vapro_batch"),
+      vapro_advanced_options(id, "nGrid_vapro_batch"),
       sidebar_section("Run", run_buttons(id, "Start_Vapro_Batch", "Start VAPRO batch analysis", "cancel_vapro_batch", "Stop analysis")),
       save_section(id, "vapro_batch_download", "Save result of VAPRO batch analysis")
     )

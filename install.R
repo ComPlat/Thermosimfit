@@ -14,9 +14,12 @@ tinytest::test_package("tsf")
 
 tinytest::run_test_file("./tsf/inst/tinytest/test_opti_vapro.R")
 
-cl <- parallel::makeCluster(4)
+cl <- parallel::makeCluster(2)
 tinytest::run_test_dir("~/Documents/Thermosimfit/tsf/inst/tinytest", cluster = cl)
 parallel::stopCluster(cl)
+
+dir <- "~/Documents/Thermosimfit/tsf/inst/tinytest"
+tinytest::run_test_dir(dir, pattern = "apro")
 
 load_packages <- function() {
   packages <- c(

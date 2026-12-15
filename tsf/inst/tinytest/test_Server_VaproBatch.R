@@ -11,22 +11,22 @@ file.create(progress_file)
 cases <- list(
   HG = list(
     path = system.file("examples", "DBAHostConstBatch.txt", package = "tsf"),
-    extra_inputs = list(H0_vapro_batch = "5"),
+    extra_inputs = list(H0 = "5"),
     bound_prefix = "kHD"
   ),
   DBA = list(
     path = system.file("examples", "DBADyeConstBatch.txt", package = "tsf"),
-    extra_inputs = list(D0_vapro_batch = "5"),
+    extra_inputs = list(D0 = "5"),
     bound_prefix = "kHD"
   ),
   IDA = list(
     path = system.file("examples", "IDABatch.csv", package = "tsf"),
-    extra_inputs = list(H0_vapro_batch = "5", D0_vapro_batch = "6", kHD_vapro_batch = "700000"),
+    extra_inputs = list(H0 = "5", D0 = "6", kHD = "700000"),
     bound_prefix = "kHG"
   ),
   GDA = list(
     path = system.file("examples", "GDABatch.txt", package = "tsf"),
-    extra_inputs = list(H0_vapro_batch = "1.65", G0_vapro_batch = "1.8", kHD_vapro_batch = "1.7e7"),
+    extra_inputs = list(H0 = "1.65", G0 = "1.8", kHD = "1.7e7"),
     bound_prefix = "kHG"
   )
 )
@@ -36,8 +36,8 @@ run_vapro_batch_case <- function(case_name) {
   df_list <- suppressWarnings(tsf:::importDataBatch(cfg$path))
   state <- tsf:::create_state()
   state$data <- tsf:::input_data(df_list, batch = TRUE)
-  lb_input <- paste0(cfg$bound_prefix, "_lb_vapro_batch")
-  ub_input <- paste0(cfg$bound_prefix, "_ub_vapro_batch")
+  lb_input <- paste0(cfg$bound_prefix, "_lb")
+  ub_input <- paste0(cfg$bound_prefix, "_ub")
 
   out <- NULL
   shiny::testServer(
@@ -49,7 +49,7 @@ run_vapro_batch_case <- function(case_name) {
     {
       do.call(session$setInputs, cfg$extra_inputs)
 
-      inputs <- list(nGrid_vapro_batch = 20, error_calc_fct_vapro_batch = "rel. Error")
+      inputs <- list(nGrid_vapro_batch = 20)
       inputs[[lb_input]] <- "1"
       inputs[[ub_input]] <- "1e9"
       do.call(session$setInputs, inputs)

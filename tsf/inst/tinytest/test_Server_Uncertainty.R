@@ -42,7 +42,6 @@ shiny::testServer(
     }
 
     # Drive a Batch-PSO run to completion (needed by the "batch" method).
-    do.call(session$setInputs, setNames(extra_inputs, paste0(names(extra_inputs), "_batch")))
     session$setInputs(I0_lb_batch = "0", I0_ub_batch = "1e6")
     session$setInputs(IHD_lb_batch = "0", IHD_ub_batch = "1e6")
     session$setInputs(ID_lb_batch = "0", ID_ub_batch = "1e6")
@@ -53,8 +52,7 @@ shiny::testServer(
     # near-identical points often) makes that fail.
     session$setInputs(NumRepDataset = 10, npop_batch = 10, ngen_batch = 15,
       threshold_batch = 0.00001, topology_batch = "random",
-      error_calc_fct_batch = "rel. Error", Seed_batch = 1234,
-      kHG_lb_batch = "1", kHG_ub_batch = "1e9")
+      error_calc_fct_batch = "rel. Error", Seed_batch = 1234)
     session$setInputs(Start_Batch = 1)
     for (i in 1:200) {
       Sys.sleep(0.25)
@@ -62,7 +60,9 @@ shiny::testServer(
       if (batch_collected()) break
     }
 
-    # "direct" method (Uncertainty task)
+    # "direct" method (Uncertainty task). It has to use the settings of the
+    # fit, so emptying the inputs afterwards must not matter.
+    session$setInputs(H0 = "", kHG_lb = "", npop = NA)
     session$setInputs(unc_direct_nBoot = 5, unc_direct_seed = 1)
     session$setInputs(Start_Uncertainty = 1)
     for (i in 1:60) {

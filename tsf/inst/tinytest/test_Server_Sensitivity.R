@@ -81,14 +81,13 @@ run_sensitivity_case <- function(case_name) {
       }
 
       # VAPRO sensitivity is refused when no VAPRO run has completed
-      vapro_consts <- cfg$extra_inputs
-      names(vapro_consts) <- paste0(names(vapro_consts), "_vapro")
-      do.call(session$setInputs, vapro_consts)
       session$setInputs(sens_bounds_vapro = 15)
       session$setInputs(Start_Sensi_vapro = 1)
       session$elapse(300)
       refused_vapro <<- !has_res("vapro_sensitivity") && !has_res("vapro_optimize")
 
+      # Sensitivity has to use the settings of the fit, not the current inputs
+      do.call(session$setInputs, lapply(cfg$extra_inputs, function(x) ""))
       session$setInputs(sens_bounds = 15)
       session$setInputs(Start_Sensi = 1)
       # sensitivity() runs a fixed 1000-sample Sobol design (root-finding

@@ -10,6 +10,14 @@ vapro_loss_fct <- function(case) {
   }
 }
 
+VAPRO_ERROR_FCT_MESSAGE <- "VAPRO only supports the error function 'rel. Error'"
+
+# The NNLS step weights the residuals relative to the signal. Any other error
+# function would fit Ka by a different criterion than I0, IHD and ID.
+is_vapro_error_fct <- function(error_calc_fct) {
+  identical(error_calc_fct, "rel. Error") || identical(error_calc_fct, "Rel. Error")
+}
+
 vapro_build_env <- function(case, df, additionalParameters, error_fct) {
   env <- new.env()
   env$error_calc_fct <- error_fct
@@ -119,9 +127,7 @@ vapro_grid_search <- function(lossFct, env, lowerBounds, upperBounds, nGrid) {
 #'        In case of *ida* a numeric vector of length 3 is expected which contains the concentration of the host, dye and the *khd* parameter.
 #'        In case of *gda* a numeric vector of length 3 is expected which contains the concentration of the host, guest and the *khd* parameter.
 #' @param nGrid is an optional integer argument defining the number of exponentially spaced grid points used for the linear search of the nonlinear binding parameter between lowerBounds and upperBounds. The default value is set to 1000.
-#' @param error_calc_fct is an optional input defining how the error between the in silico signal and the measured signal is calculated.
-#'        One can use one of the following predefined functions as character vectors: *Rel. Error*, *RMSE*, *SSE*, or *Huber*. The default function is *Rel. Error*.
-#'        Alternatively a function can be passed to opti_vapro, which has to expect two arguments, first the insilico signal followed by the measured signal.
+#' @param error_calc_fct has to be *Rel. Error* (the default). The linear parameters are always profiled out with relative weights, thus any other error function would fit the binding parameter by a different criterion than the linear ones.
 #' @return either an instance of ErrorClass if something went wrong. Otherwise the optimized parameter and the *insilico* signal values are returned.
 #' @examples
 #' path <- paste0(system.file("examples", package = "tsf"), "/IDA.txt")
@@ -176,6 +182,9 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
     if (nGrid < 2) {
       stop("nGrid has to be at least 2")
     }
+    if (!is_vapro_error_fct(error_calc_fct)) {
+      stop(VAPRO_ERROR_FCT_MESSAGE)
+    }
   }, error = function(e) {
     return(ErrorClass$new(conditionMessage(e)))
   }, interrupt = function(e) {
@@ -185,16 +194,7 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
     return(validation)
   }
 
-  error_fct <- NULL
-  error_fct_name <- NULL
-  if (is.character(error_calc_fct)) {
-    error_fct_name <- error_calc_fct
-    error_fct <- get_error_calc_fct(error_calc_fct)
-  } else {
-    error_fct_name <- "User defined function"
-    check_error_calc_function(error_calc_fct)
-    error_fct <- error_calc_fct
-  }
+  error_fct <- get_error_calc_fct(error_calc_fct)
 
   df <- tryCatch(
     expr = {
@@ -239,7 +239,7 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
         data = df, parameter = params,
         signal_plots = signal_plots,
         d_hd_plot = d_hd_plot,
-        metrices = metrices(df, error_fct_name, n_sigs),
+        metrices = metrices(df, error_calc_fct, n_sigs),
         loss = fit$loss_hat,
         additionalParameters = additionalParameters,
         lowerBounds = lowerBounds, upperBounds = upperBounds,

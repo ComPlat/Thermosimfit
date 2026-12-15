@@ -295,3 +295,19 @@ test_gda_vapro <- function() {
   expect_true(all(checks))
 }
 test_gda_vapro()
+
+test_only_rel_error <- function() {
+  path <- system.file("examples", "IDA.txt", package = "tsf")
+  ap <- c(4.3, 6.0, 7079458)
+  for (ecf in list("RMSE", "SSE", "Huber", function(a, b) sum(a - b))) {
+    fit <- tsf::opti_vapro("ida", 1e3, 1e9, path, ap, nGrid = 10, error_calc_fct = ecf)
+    expect_true(inherits(fit, "ErrorClass"))
+    boot <- tsf::opti_vapro_bootstrap("ida", 1e3, 1e9, path, ap,
+      nBoot = 2, nGrid = 10, error_calc_fct = ecf, showProgress = FALSE
+    )
+    expect_true(inherits(boot, "ErrorClass"))
+  }
+  fit <- tsf::opti_vapro("ida", 1e3, 1e9, path, ap, nGrid = 10, error_calc_fct = "rel. Error")
+  expect_false(inherits(fit, "ErrorClass"))
+}
+test_only_rel_error()

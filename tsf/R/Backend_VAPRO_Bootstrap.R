@@ -34,8 +34,8 @@
 #' @param seed is an optional integer argument defining the seed used before simulating
 #'        the bootstrap data. In case the argument is not set the current time is used
 #'        as seed.
-#' @param error_calc_fct is an optional input defining how the error between the in
-#'        silico signal and the measured signal is calculated. See \code{\link{opti_vapro}}.
+#' @param error_calc_fct has to be \code{"Rel. Error"} (the default). See
+#'        \code{\link{opti_vapro}}.
 #' @param showProgress is an optional logical argument defining whether a text progress
 #'        bar tracking the bootstrap replicates is printed. The default value is TRUE.
 #' @param engine is an optional character argument selecting the fitting backend: "r"
@@ -43,9 +43,7 @@
 #'        versions of this function. "ast2ast" uses the ast2ast-compiled grid search
 #'        (see \code{\link{vapro_ast2ast_bootstrap}}) instead, which is substantially
 #'        faster for large nBoot/nGrid since every replicate fit runs compiled instead of
-#'        interpreted -- at the cost of only supporting \code{error_calc_fct = "Rel. Error"}
-#'        (the compiled loss is hardwired to relative error) and not (yet) returning the
-#'        insilico signal columns that the "r" engine's per-replicate evaluation produces.
+#'        interpreted -- at the cost of not (yet) returning the insilico signal columns that the "r" engine's per-replicate evaluation produces.
 #' @return a list containing: \code{draws} (a data.frame with one row per successful
 #'        bootstrap replicate containing the binding parameter, the linear parameters
 #'        and the loss), \code{summary} (mean, sd and 2.5/50/97.5 percentiles per
@@ -103,8 +101,8 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
     if (!is.null(sigma) && !is.numeric(sigma)) {
       stop("sigma has to be NULL or numeric")
     }
-    if (engine == "ast2ast" && !identical(error_calc_fct, "Rel. Error")) {
-      stop("engine = \"ast2ast\" only supports error_calc_fct = \"Rel. Error\" (the compiled loss is hardwired to relative error)")
+    if (!is_vapro_error_fct(error_calc_fct)) {
+      stop(VAPRO_ERROR_FCT_MESSAGE)
     }
   }, error = function(e) {
     return(ErrorClass$new(conditionMessage(e)))
@@ -128,13 +126,7 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
     seed <- as.numeric(Sys.time())
   }
 
-  error_fct <- NULL
-  if (is.character(error_calc_fct)) {
-    error_fct <- get_error_calc_fct(error_calc_fct)
-  } else {
-    check_error_calc_function(error_calc_fct)
-    error_fct <- error_calc_fct
-  }
+  error_fct <- get_error_calc_fct(error_calc_fct)
 
   df <- if (!is.data.frame(path)) importData(path) else path
   numberOfSignals <- ncol(df) - 1

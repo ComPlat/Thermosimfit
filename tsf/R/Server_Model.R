@@ -224,6 +224,40 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     # NOTE: Start of model specific code
     # ===============================================================================
+    # Constants and Ka boundaries exist once per model and are used by
+    # PSO and VAPRO, single and batch runs
+    model_spec <- MODEL_UI_SPECS[[id]]
+
+    check_constants <- function() {
+      labels <- c(H0 = "the Host", D0 = "the Dye", G0 = "the Guest", kHD = "KaHD")
+      for (name in names(model_spec$consts)) {
+        rwn(input[[name]] != "", paste("Please enter a value for", labels[[name]]))
+      }
+    }
+
+    check_ka_bounds <- function() {
+      ka_name <- sub("^k", "Ka", model_spec$ka)
+      rwn(input[[paste0(model_spec$ka, "_lb")]] != "",
+        paste("Please enter a value for the lower boundary of", ka_name))
+      rwn(input[[paste0(model_spec$ka, "_ub")]] != "",
+        paste("Please enter a value for the upper boundary of", ka_name))
+    }
+
+    create_additional_parameters <- function() {
+      convert_all_to_num(
+        "Additional Parameters",
+        unlist(lapply(names(model_spec$consts), function(name) input[[name]]))
+      )
+    }
+
+    create_ka_lb <- function() {
+      convert_all_to_num("lower boundary", input[[paste0(model_spec$ka, "_lb")]])
+    }
+
+    create_ka_ub <- function() {
+      convert_all_to_num("upper boundary", input[[paste0(model_spec$ka, "_ub")]])
+    }
+
     check_inputs <- function() {
       rwn(!is.na(input$npop),
         "Please enter a value for number of particles")
@@ -248,50 +282,19 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
       })
 
-      if (id == "HG") {
-        rwn(input$H0 != "", "Please enter a value for the Host")
-        rwn(input$kHD_lb != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "DBA") {
-        rwn(input$D0 != "", "Please enter a value for the Dye")
-        rwn(input$kHD_lb != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "IDA") {
-        rwn(input$H0 != "", "Please enter a value for the Host")
-        rwn(input$D0 != "", "Please enter a value for the Dye")
-        rwn(input$kHD != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub != "",
-          "Please enter a value for the upper boundary of KaHG")
-      } else if(id == "GDA") {
-        rwn(input$H0 != "", "Please enter a value for the Host")
-        rwn(input$G0 != "", "Please enter a value for the Guest")
-        rwn(input$kHD != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub != "",
-          "Please enter a value for the upper boundary of KaHG")
-      }
+      check_constants()
+      check_ka_bounds()
     }
 
-    check_inputs_sensi <- function(suffix, source_available) {
-      for (name in names(MODEL_UI_SPECS[[id]]$consts)) {
-        rwn(input[[paste0(name, suffix)]] != "",
-          paste0("Please enter a value for ", name))
-      }
+    check_inputs_sensi <- function(suffix, fit_slot) {
       rwn(is_integer(input[[paste0("sens_bounds", suffix)]]),
         "Please enter an integer value for the sensitivity boundary")
-      rwn(source_available,
+      rwn(has_res(fit_slot),
         "Please run the optimization of this method first")
     }
 
-    create_lb <- function() {
-      is <- parameter_state$Is
+    create_lb <- function(i_state) {
+      is <- i_state$Is
       par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
       if (length(is) == 1) {
         i_lbs <- is[[1]][c(1, 3, 5)]
@@ -303,23 +306,14 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           lbs
         }) |> unlist()
       }
-      lb <- ""
-      if (id == "HG" || id == "DBA") {
-        lb <- convert_all_to_num(
-          "lower boundaries",
-          input$kHD_lb, i_lbs
-        )
-      } else if (id == "IDA" || id == "GDA") {
-        lb <- convert_all_to_num(
-          "lower boundaries",
-          input$kHG_lb, i_lbs
-        )
-      }
-      return(lb)
+      convert_all_to_num(
+        "lower boundaries",
+        input[[paste0(model_spec$ka, "_lb")]], i_lbs
+      )
     }
 
-    create_ub <- function() {
-      is <- parameter_state$Is
+    create_ub <- function(i_state) {
+      is <- i_state$Is
       par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
       if (length(is) == 1) {
         i_ubs <- is[[1]][c(2, 4, 6)]
@@ -331,108 +325,10 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           ubs
         }) |> unlist()
       }
-      ub <- ""
-      if (id == "HG" || id == "DBA") {
-        ub <- convert_all_to_num(
-          "upper boundaries",
-          input$kHD_ub, i_ubs
-        )
-      } else if (id == "IDA" || id == "GDA") {
-        ub <- convert_all_to_num(
-          "upper boundaries",
-          input$kHG_ub, i_ubs
-        )
-      }
-      return(ub)
-    }
-
-    # Batch-PSO has its own fully independent H0/D0/kHD/bounds/npop/ngen/
-    # topology/threshold/error_calc_fct/Seed (the "_batch"-suffixed inputs),
-    # separate from the single-run Optimization tab's. The I0/IHD/ID
-    # boundaries are the one exception, shared with the Optimization tab
-    # since they're per-signal state rather than per-optimizer-run.
-    create_lb_batch <- function() {
-      is <- parameter_state_batch$Is
-      par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
-      if (length(is) == 1) {
-        i_lbs <- is[[1]][c(1, 3, 5)]
-        names(i_lbs) <- par_names
-      } else {
-        i_lbs <- lapply(seq_along(is), function(sig) {
-          lbs <- unlist(is[[sig]])[c(1, 3, 5)]
-          names(lbs) <- paste0("Sig. Nr.", sig, " ", par_names)
-          lbs
-        }) |> unlist()
-      }
-      lb <- ""
-      if (id == "HG" || id == "DBA") {
-        lb <- convert_all_to_num(
-          "lower boundaries",
-          input$kHD_lb_batch, i_lbs
-        )
-      } else if (id == "IDA" || id == "GDA") {
-        lb <- convert_all_to_num(
-          "lower boundaries",
-          input$kHG_lb_batch, i_lbs
-        )
-      }
-      return(lb)
-    }
-
-    create_ub_batch <- function() {
-      is <- parameter_state_batch$Is
-      par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
-      if (length(is) == 1) {
-        i_ubs <- is[[1]][c(2, 4, 6)]
-        names(i_ubs) <- par_names
-      } else {
-        i_ubs <- lapply(seq_along(is), function(sig) {
-          ubs <- unlist(is[[sig]])[c(2, 4, 6)]
-          names(ubs) <- paste0("Sig. Nr.", sig, " ", par_names)
-          ubs
-        }) |> unlist()
-      }
-      ub <- ""
-      if (id == "HG" || id == "DBA") {
-        ub <- convert_all_to_num(
-          "upper boundaries",
-          input$kHD_ub_batch, i_ubs
-        )
-      } else if (id == "IDA" || id == "GDA") {
-        ub <- convert_all_to_num(
-          "upper boundaries",
-          input$kHG_ub_batch, i_ubs
-        )
-      }
-      return(ub)
-    }
-
-    create_additional_parameters_batch <- function() {
-      if (id == "HG") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_batch
-        )
-        return(additionalParameters)
-      } else if (id == "DBA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$D0_batch
-        )
-        return(additionalParameters)
-      } else if (id == "IDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_batch, input$D0_batch, input$kHD_batch
-        )
-        return(additionalParameters)
-      } else if (id == "GDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_batch, input$G0_batch, input$kHD_batch
-        )
-        return(additionalParameters)
-      }
+      convert_all_to_num(
+        "upper boundaries",
+        input[[paste0(model_spec$ka, "_ub")]], i_ubs
+      )
     }
 
     create_npop_batch <- function() {
@@ -453,124 +349,22 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     # VAPRO only searches the nonlinear binding constant (Ka/Kg); I0/IHD/ID
     # are profiled out via NNLS, so no I-parameter boundaries are needed.
-    # It has its own fully independent H0/D0/kHD/bounds inputs (the
-    # "_vapro"-suffixed ones), separate from the PSO tab's.
     check_inputs_vapro <- function() {
       rwn(!is.na(input$nGrid),
         "Please enter a value for the number of VAPRO grid points")
       rwn(is_integer(input$nGrid),
         "Please enter an integer value for the number of VAPRO grid points")
 
-      if (id == "HG") {
-        rwn(input$H0_vapro != "", "Please enter a value for the Host")
-        rwn(input$kHD_lb_vapro != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_vapro != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "DBA") {
-        rwn(input$D0_vapro != "", "Please enter a value for the Dye")
-        rwn(input$kHD_lb_vapro != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_vapro != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "IDA") {
-        rwn(input$H0_vapro != "", "Please enter a value for the Host")
-        rwn(input$D0_vapro != "", "Please enter a value for the Dye")
-        rwn(input$kHD_vapro != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_vapro != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_vapro != "",
-          "Please enter a value for the upper boundary of KaHG")
-      } else if (id == "GDA") {
-        rwn(input$H0_vapro != "", "Please enter a value for the Host")
-        rwn(input$G0_vapro != "", "Please enter a value for the Guest")
-        rwn(input$kHD_vapro != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_vapro != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_vapro != "",
-          "Please enter a value for the upper boundary of KaHG")
-      }
-    }
-
-    create_lb_vapro <- function() {
-      if (id == "HG" || id == "DBA") {
-        return(convert_all_to_num("lower boundary", input$kHD_lb_vapro))
-      } else {
-        return(convert_all_to_num("lower boundary", input$kHG_lb_vapro))
-      }
-    }
-
-    create_ub_vapro <- function() {
-      if (id == "HG" || id == "DBA") {
-        return(convert_all_to_num("upper boundary", input$kHD_ub_vapro))
-      } else {
-        return(convert_all_to_num("upper boundary", input$kHG_ub_vapro))
-      }
+      check_constants()
+      check_ka_bounds()
     }
 
     create_nGrid <- function() {
       convert_num_to_int(input$nGrid)
     }
 
-    create_additional_parameters <- function() {
-      if (id == "HG") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0
-        )
-        return(additionalParameters)
-      } else if (id == "DBA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$D0
-        )
-        return(additionalParameters)
-      } else if (id == "IDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0, input$D0, input$kHD
-        )
-        return(additionalParameters)
-      } else if(id == "GDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0, input$G0, input$kHD
-        )
-        return(additionalParameters)
-      }
-    }
-
-    create_additional_parameters_vapro <- function() {
-      if (id == "HG") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro
-        )
-        return(additionalParameters)
-      } else if (id == "DBA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$D0_vapro
-        )
-        return(additionalParameters)
-      } else if (id == "IDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro, input$D0_vapro, input$kHD_vapro
-        )
-        return(additionalParameters)
-      } else if (id == "GDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro, input$G0_vapro, input$kHD_vapro
-        )
-        return(additionalParameters)
-      }
-    }
-
     # VAPRO-Batch: per-file opti_vapro_bootstrap, no replicate-seed axis
-    # (deterministic) and no I-bounds (profiled via NNLS) - own fully
-    # independent H0/D0/kHD/bounds/nGrid/nBoot/error_calc_fct inputs.
+    # (deterministic) and no I-bounds (profiled via NNLS)
     check_inputs_vapro_batch <- function() {
       rwn(length(df_list()) > 0,
         "The dataset list seems to be empty. Please upload a file")
@@ -579,79 +373,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       rwn(is_integer(input$nGrid_vapro_batch),
         "Please enter an integer value for the number of VAPRO grid points")
 
-      if (id == "HG") {
-        rwn(input$H0_vapro_batch != "", "Please enter a value for the Host")
-        rwn(input$kHD_lb_vapro_batch != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_vapro_batch != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "DBA") {
-        rwn(input$D0_vapro_batch != "", "Please enter a value for the Dye")
-        rwn(input$kHD_lb_vapro_batch != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_vapro_batch != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "IDA") {
-        rwn(input$H0_vapro_batch != "", "Please enter a value for the Host")
-        rwn(input$D0_vapro_batch != "", "Please enter a value for the Dye")
-        rwn(input$kHD_vapro_batch != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_vapro_batch != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_vapro_batch != "",
-          "Please enter a value for the upper boundary of KaHG")
-      } else if (id == "GDA") {
-        rwn(input$H0_vapro_batch != "", "Please enter a value for the Host")
-        rwn(input$G0_vapro_batch != "", "Please enter a value for the Guest")
-        rwn(input$kHD_vapro_batch != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_vapro_batch != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_vapro_batch != "",
-          "Please enter a value for the upper boundary of KaHG")
-      }
-    }
-
-    create_lb_vapro_batch <- function() {
-      if (id == "HG" || id == "DBA") {
-        return(convert_all_to_num("lower boundary", input$kHD_lb_vapro_batch))
-      } else {
-        return(convert_all_to_num("lower boundary", input$kHG_lb_vapro_batch))
-      }
-    }
-
-    create_ub_vapro_batch <- function() {
-      if (id == "HG" || id == "DBA") {
-        return(convert_all_to_num("upper boundary", input$kHD_ub_vapro_batch))
-      } else {
-        return(convert_all_to_num("upper boundary", input$kHG_ub_vapro_batch))
-      }
-    }
-
-    create_additional_parameters_vapro_batch <- function() {
-      if (id == "HG") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro_batch
-        )
-        return(additionalParameters)
-      } else if (id == "DBA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$D0_vapro_batch
-        )
-        return(additionalParameters)
-      } else if (id == "IDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro_batch, input$D0_vapro_batch, input$kHD_vapro_batch
-        )
-        return(additionalParameters)
-      } else if (id == "GDA") {
-        additionalParameters <- convert_all_to_num(
-          "Additional Parameters",
-          input$H0_vapro_batch, input$G0_vapro_batch, input$kHD_vapro_batch
-        )
-        return(additionalParameters)
-      }
+      check_constants()
+      check_ka_bounds()
     }
 
     create_nGrid_vapro_batch <- function() {
@@ -803,8 +526,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
       check_inputs()
-      lb <- create_lb()
-      ub <- create_ub()
+      lb <- create_lb(parameter_state)
+      ub <- create_ub(parameter_state)
       additionalParameters <- create_additional_parameters()
       npop <- create_npop()
       ngen <- create_ngen()
@@ -1026,19 +749,18 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
       check_inputs_vapro()
-      lb <- create_lb_vapro()
-      ub <- create_ub_vapro()
-      additionalParameters <- create_additional_parameters_vapro()
+      lb <- create_ka_lb()
+      ub <- create_ka_ub()
+      additionalParameters <- create_additional_parameters()
       nGrid <- create_nGrid()
-      ecf <- input$error_calc_fct_vapro
 
       e <- try(task$start(
-        function(case, lb, ub, df, ap, nGrid, ecf) {
-          tsf::opti_vapro(case, lb, ub, df, ap, nGrid, ecf)
+        function(case, lb, ub, df, ap, nGrid) {
+          tsf::opti_vapro(case, lb, ub, df, ap, nGrid)
         },
         args = list(
           case = get_Model(), lb = lb, ub = ub, df = df(),
-          ap = additionalParameters, nGrid = nGrid, ecf = ecf
+          ap = additionalParameters, nGrid = nGrid
         )
       ), silent = TRUE)
       if (inherits(e, "try-error")) {
@@ -1177,7 +899,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # ===============================================================================
     # One instance per method: the parameters, constants and error function
     # are taken from that method's optimization
-    setup_sensitivity <- function(suffix, slot, source, source_available, source_params, create_ap, ecf_input) {
+    setup_sensitivity <- function(suffix, slot, source) {
+      fit_slot <- paste0(source, "_optimize")
       sensi_message <- function(message) {
         session$sendCustomMessage(
           type = get_update_field_sense(suffix),
@@ -1197,11 +920,10 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           print_noti("Already running analysis", type = "warning")
           return(NULL)
         }
-        check_inputs_sensi(suffix, source_available())
-        additionalParameters <- create_ap()
-        optim_params <- source_params()
+        check_inputs_sensi(suffix, fit_slot)
+        settings <- fit_settings(get_res(fit_slot))
+        optim_params <- get_res(fit_slot)@parameter
         sense_bounds <- input[[paste0("sens_bounds", suffix)]]
-        ecf <- input[[ecf_input]]
 
         writeLines(character(0), progress_file)
         last_sensi_progress_pos(0)
@@ -1218,8 +940,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           },
           args = list(
             case = get_Model(), optim_params = optim_params, df = df(),
-            ap = additionalParameters, sense_bounds = sense_bounds,
-            error_calc_fct = ecf, progress_file = progress_file
+            ap = settings$ap, sense_bounds = sense_bounds,
+            error_calc_fct = settings$ecf, progress_file = progress_file
           )
         ), silent = TRUE)
         if (inherits(e, "try-error")) {
@@ -1349,19 +1071,11 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     setup_sensitivity("",
       slot = "pso_sensitivity",
-      source = "pso",
-      source_available = function() has_res("pso_optimize"),
-      source_params = function() get_res("pso_optimize")@parameter,
-      create_ap = create_additional_parameters,
-      ecf_input = "error_calc_fct"
+      source = "pso"
     )
     setup_sensitivity("_vapro",
       slot = "vapro_sensitivity",
-      source = "vapro",
-      source_available = function() has_res("vapro_optimize"),
-      source_params = function() get_res("vapro_optimize")@parameter,
-      create_ap = create_additional_parameters_vapro,
-      ecf_input = "error_calc_fct_vapro"
+      source = "vapro"
     )
 
     # Batch analysis
@@ -1428,35 +1142,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
       })
 
-      if (id == "HG") {
-        rwn(input$H0_batch != "", "Please enter a value for the Host")
-        rwn(input$kHD_lb_batch != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_batch != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "DBA") {
-        rwn(input$D0_batch != "", "Please enter a value for the Dye")
-        rwn(input$kHD_lb_batch != "",
-          "Please enter a value for the lower boundary of KaHD")
-        rwn(input$kHD_ub_batch != "",
-          "Please enter a value for the upper boundary of KaHD")
-      } else if (id == "IDA") {
-        rwn(input$H0_batch != "", "Please enter a value for the Host")
-        rwn(input$D0_batch != "", "Please enter a value for the Dye")
-        rwn(input$kHD_batch != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_batch != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_batch != "",
-          "Please enter a value for the upper boundary of KaHG")
-      } else if (id == "GDA") {
-        rwn(input$H0_batch != "", "Please enter a value for the Host")
-        rwn(input$G0_batch != "", "Please enter a value for the Guest")
-        rwn(input$kHD_batch != "", "Please enter a value for KaHD")
-        rwn(input$kHG_lb_batch != "",
-          "Please enter a value for the lower boundary of KaHG")
-        rwn(input$kHG_ub_batch != "",
-          "Please enter a value for the upper boundary of KaHG")
-      }
+      check_constants()
+      check_ka_bounds()
     }
 
     observeEvent(input$Start_Batch, confirm_run("pso_batch", function() {
@@ -1467,9 +1154,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       }
       # check input
       check_inputs_batch()
-      lb <- create_lb_batch()
-      ub <- create_ub_batch()
-      additionalParameters <- create_additional_parameters_batch()
+      lb <- create_lb(parameter_state_batch)
+      ub <- create_ub(parameter_state_batch)
+      additionalParameters <- create_additional_parameters()
       npop <- create_npop_batch()
       ngen <- create_ngen_batch()
       topo <- create_topology_batch()
@@ -1735,17 +1422,16 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
       check_inputs_vapro_batch()
-      lb <- create_lb_vapro_batch()
-      ub <- create_ub_vapro_batch()
-      additionalParameters <- create_additional_parameters_vapro_batch()
+      lb <- create_ka_lb()
+      ub <- create_ka_ub()
+      additionalParameters <- create_additional_parameters()
       nGrid <- create_nGrid_vapro_batch()
-      ecf <- input$error_calc_fct_vapro_batch
       dfs <- df_list()
 
       writeLines(character(0), progress_file)
       last_vapro_batch_progress_pos(0)
       e <- try(task$start(
-        function(case, lb, ub, dfs, ap, nGrid, ecf, progress_file) {
+        function(case, lb, ub, dfs, ap, nGrid, progress_file) {
           con <- file(progress_file, open = "at")
           sink(con, type = "output")
           on.exit({
@@ -1755,7 +1441,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           results <- vector("list", length(dfs))
           for (i in seq_along(dfs)) {
             results[[i]] <- tryCatch(
-              tsf::opti_vapro(case, lb, ub, dfs[[i]], ap, nGrid, ecf),
+              tsf::opti_vapro(case, lb, ub, dfs[[i]], ap, nGrid),
               error = function(e) NULL
             )
             cat(i, "\n")
@@ -1765,7 +1451,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         },
         args = list(
           case = get_Model(), lb = lb, ub = ub, dfs = dfs,
-          ap = additionalParameters, nGrid = nGrid, ecf = ecf,
+          ap = additionalParameters, nGrid = nGrid,
           progress_file = progress_file
         )
       ), silent = TRUE)
@@ -1966,19 +1652,16 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       check_inputs_uncertainty(method)
 
       e <- if (identical(method, "direct")) {
-        lb <- create_lb()
-        ub <- create_ub()
-        ap <- create_additional_parameters()
-        npop <- create_npop()
-        ngen <- create_ngen()
+        fit <- get_res("pso_optimize")
+        settings <- fit_settings(fit)
         nBoot <- convert_num_to_int(input$unc_direct_nBoot)
         seed <- input$unc_direct_seed
         if (is.na(seed)) seed <- as.numeric(Sys.time())
         try(task$start(
-          function(case, lb, ub, df, ap, nBoot, npop, ngen, seed) {
+          function(case, lb, ub, df, ap, nBoot, npop, ngen, seed, ecf) {
             res <- tsf::opti_bootstrap(case, lb, ub, df, ap,
               nBoot = nBoot, npop = npop, ngen = ngen, seed = seed,
-              showProgress = FALSE
+              error_calc_fct = ecf, showProgress = FALSE
             )
             if (inherits(res, "ErrorClass")) {
               return(res)
@@ -1990,8 +1673,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
             )
           },
           args = list(
-            case = get_Model(), lb = lb, ub = ub, df = df(), ap = ap,
-            nBoot = nBoot, npop = npop, ngen = ngen, seed = seed
+            case = get_Model(), lb = settings$lb, ub = settings$ub, df = df(),
+            ap = settings$ap, nBoot = nBoot, npop = fit@npop, ngen = fit@ngen,
+            seed = seed, ecf = settings$ecf
           )
         ), silent = TRUE)
       } else {
@@ -2146,10 +1830,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       rwn(is_integer(input$vapro_unc_nBoot),
         "Please enter an integer value for the number of bootstrap replicates")
 
-      lb <- create_lb_vapro()
-      ub <- create_ub_vapro()
-      ap <- create_additional_parameters_vapro()
-      nGrid <- create_nGrid()
+      fit <- get_res("vapro_optimize")
+      settings <- fit_settings(fit)
       nBoot <- convert_num_to_int(input$vapro_unc_nBoot)
 
       e <- try(task$start(
@@ -2167,8 +1849,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           )
         },
         args = list(
-          case = get_Model(), lb = lb, ub = ub, df = df(), ap = ap,
-          nBoot = nBoot, nGrid = nGrid
+          case = get_Model(), lb = settings$lb, ub = settings$ub, df = df(),
+          ap = settings$ap, nBoot = nBoot, nGrid = fit@n_grid
         )
       ), silent = TRUE)
       if (inherits(e, "try-error")) {

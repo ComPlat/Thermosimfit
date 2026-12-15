@@ -110,6 +110,17 @@ as_vapro_result <- function(res) {
   )
 }
 
+# Settings a PsoResult or VaproResult was fitted with. Follow-up analyses
+# have to use these, the inputs in the UI may have been edited since the fit.
+fit_settings <- function(fit) {
+  list(
+    ap = unname(fit@additional_parameters),
+    lb = as.numeric(unlist(fit@lower_bounds)),
+    ub = as.numeric(unlist(fit@upper_bounds)),
+    ecf = fit@metrices[["Error.fct"]][1]
+  )
+}
+
 as_sensitivity_result <- function(table, source) {
   new("SensitivityResult", source = source, table = table)
 }
