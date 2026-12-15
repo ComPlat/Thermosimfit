@@ -1,3 +1,13 @@
+# Shared state of all modules: running task counter, uploaded data and one
+# ModelResults per model
+create_state <- function() {
+  reactiveValues(
+    nclicks = 0,
+    data = NULL,
+    results = sapply(names(MODEL_UI_SPECS), function(id) new("ModelResults"), simplify = FALSE)
+  )
+}
+
 server <- function(input, output, session) {
   isolate({
     send_and_read_info(paste0("add:", session$token))
@@ -17,9 +27,16 @@ server <- function(input, output, session) {
 
   # data import
   # ============================================================================
-  data <- reactiveValues(df = NULL, nsigs = 0L, from_eln = FALSE)
-  data_batch <- reactiveValues(data_frames = NULL)
-  nclicks <- reactiveVal(0)
+  state <- create_state()
+
+  output$df <- renderDT({
+    req(state$data)
+    active_df(state$data)
+  })
+  output$active_df <- renderDT({
+    req(batch_datasets(state$data))
+    active_df(state$data)
+  })
 
   load_single <- function(path) {
     df <- importData(path)
@@ -44,10 +61,7 @@ server <- function(input, output, session) {
   }
 
   commit_single <- function(df) {
-    data$df <- df
-    data$nsigs <- ncol(df) - 1L
-    data$from_eln <- FALSE
-    output$df <- renderDT(data$df)
+    state$data <- input_data(list(df))
   }
 
   load_batch <- function(path) {
@@ -80,13 +94,7 @@ server <- function(input, output, session) {
   }
 
   commit_batch <- function(list_dataframes) {
-    data_batch$data_frames <- list_dataframes
-    data$nsigs <- ncol(list_dataframes[[1]]) - 1L
-    data$from_eln <- FALSE
-    active_dataset(1L)
-    data$df <- list_dataframes[[1]]
-    output$active_df <- renderDT(data$df)
-    output$df <- renderDT(data$df)
+    state$data <- input_data(list_dataframes, batch = TRUE)
   }
 
   # New data invalidates every result of every model, so the user has to
@@ -95,7 +103,7 @@ server <- function(input, output, session) {
   pending_upload <- reactiveVal(NULL)
 
   request_upload <- function(commit) {
-    if (nclicks() != 0) {
+    if (state$nclicks != 0) {
       print_noti("Please stop the running analysis before uploading new data", type = "warning")
       return()
     }
@@ -143,36 +151,29 @@ server <- function(input, output, session) {
     request_upload(function() commit_batch(list_dataframes))
   })
 
-  active_dataset <- reactiveVal(1L)
-
   output$active_dataset_label <- renderText({
-    n <- length(data_batch$data_frames)
+    n <- length(batch_datasets(state$data))
     if (n == 0L) return("No batch data loaded")
-    sprintf("Dataset %d of %d", active_dataset(), n)
+    sprintf("Dataset %d of %d", state$data@active, n)
   })
 
   observeEvent(input$previous_dataset_import, {
-    if (active_dataset() > 1L) {
-      active_dataset(active_dataset() - 1L)
+    req(batch_datasets(state$data))
+    if (state$data@active > 1L) {
+      state$data <- set_active(state$data, state$data@active - 1L)
     } else {
       showNotification("Already at the first dataset", type = "error")
     }
   })
 
   observeEvent(input$next_dataset_import, {
-    if (active_dataset() < length(data_batch$data_frames)) {
-      active_dataset(active_dataset() + 1L)
+    n <- length(batch_datasets(state$data))
+    req(n > 0L)
+    if (state$data@active < n) {
+      state$data <- set_active(state$data, state$data@active + 1L)
     } else {
       showNotification("Already at the last dataset", type = "error")
     }
-  })
-
-  observeEvent(active_dataset(), ignoreInit = TRUE, {
-    req(is.list(data_batch$data_frames))
-    req(active_dataset() <= length(data_batch$data_frames))
-    data$df <- data_batch$data_frames[[active_dataset()]]
-    output$active_df <- renderDT(data$df)
-    output$df <- renderDT(data$df)
   })
 
   # ELN import
@@ -195,20 +196,12 @@ server <- function(input, output, session) {
       print_noti(res$message, duration = 0)
       return()
     }
-    data$df <- res$dfs[[1]]
-    data$nsigs <- 1L
-    data$from_eln <- TRUE
-    if (length(res$dfs) > 1) {
-      data_batch$data_frames <- res$dfs
-      active_dataset(1L)
-      output$active_df <- renderDT(data$df)
-    }
-    output$df <- renderDT(data$df)
+    state$data <- input_data(res$dfs, batch = length(res$dfs) > 1, from_eln = TRUE, n_sigs = 1L)
     eln_prefill_inputs(session, res$model, res$constants)
     bslib::nav_select("Sidebar", res$model, session = session)
   })
 
   models <- lapply(names(MODEL_UI_SPECS), function(id) {
-    server_opti_sensi_batch(id, data, data_batch, nclicks, task, progress_file)
+    server_opti_sensi_batch(id, state, task, progress_file)
   })
 }

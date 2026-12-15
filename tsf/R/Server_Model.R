@@ -1,8 +1,14 @@
-server_opti_sensi_batch <- function(id, df_reactive, df_list_reactive, nclicks, task, progress_file) {
-  df <- reactive({df_reactive$df})
-  nsigs <- reactive({df_reactive$nsigs})
-  from_eln <- reactive({df_reactive$from_eln})
-  df_list <- reactive({df_list_reactive$data_frames})
+server_opti_sensi_batch <- function(id, state, task, progress_file) {
+  df <- reactive(active_df(state$data))
+  nsigs <- reactive(if (is.null(state$data)) 0L else state$data@n_sigs)
+  from_eln <- reactive(!is.null(state$data) && state$data@from_eln)
+  # Switching the active dataset replaces state$data, but must not count as
+  # new batch data (that would delete the batch uncertainty)
+  df_list <- distinct_reactive(function() batch_datasets(state$data))
+  nclicks <- function(value) {
+    if (missing(value)) return(state$nclicks)
+    state$nclicks <- value
+  }
   moduleServer(id, function(input, output, session) {
 
     # Render parameter boundaries

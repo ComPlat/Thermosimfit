@@ -8,15 +8,12 @@ task <- tsf:::Task$new()
 progress_file <- tempfile()
 file.create(progress_file)
 
-path <- system.file("examples", "IDA.txt", package = "tsf")
-raw <- tsf:::importData(path)
-names(raw)[1] <- "var"
-names(raw)[2:ncol(raw)] <- paste0("signal", seq_len(ncol(raw) - 1L))
-df_reactive <- shiny::reactiveValues(df = raw, nsigs = ncol(raw) - 1L)
-
+# The single-run optimization (source of the "direct" method) uses the
+# active batch dataset
 batch_path <- system.file("examples", "IDABatch.csv", package = "tsf")
 df_list <- suppressWarnings(tsf:::importDataBatch(batch_path))
-df_list_reactive <- shiny::reactiveValues(data_frames = df_list)
+state <- tsf:::create_state()
+state$data <- tsf:::input_data(df_list, batch = TRUE)
 
 extra_inputs <- list(H0 = "5", D0 = "6", kHD = "700000")
 
@@ -24,8 +21,8 @@ result <- NULL
 shiny::testServer(
   tsf:::server_opti_sensi_batch,
   args = list(
-    id = "IDA", df_reactive = df_reactive, df_list_reactive = df_list_reactive,
-    nclicks = shiny::reactiveVal(0), task = task, progress_file = progress_file
+    id = "IDA", state = state,
+    task = task, progress_file = progress_file
   ),
   {
     # Drive a single-run Optimization to completion (needed by the "direct"

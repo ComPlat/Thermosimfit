@@ -3,11 +3,13 @@ library(tinytest)
 
 if (!requireNamespace("shiny", quietly = TRUE)) exit_file("needs shiny")
 
-make_df_reactive <- function(path) {
+make_state <- function(path) {
   raw <- tsf:::importData(path)
   names(raw)[1] <- "var"
   names(raw)[2:ncol(raw)] <- paste0("signal", seq_len(ncol(raw) - 1L))
-  shiny::reactiveValues(df = raw, nsigs = ncol(raw) - 1L)
+  state <- tsf:::create_state()
+  state$data <- tsf:::input_data(list(raw))
+  state
 }
 
 task <- tsf:::Task$new()
@@ -40,7 +42,7 @@ cases <- list(
 
 run_vapro_case <- function(case_name) {
   cfg <- cases[[case_name]]
-  df_reactive <- make_df_reactive(cfg$path)
+  state <- make_state(cfg$path)
   lb_input <- paste0(cfg$bound_prefix, "_lb_vapro")
   ub_input <- paste0(cfg$bound_prefix, "_ub_vapro")
 
@@ -48,9 +50,8 @@ run_vapro_case <- function(case_name) {
   shiny::testServer(
     tsf:::server_opti_sensi_batch,
     args = list(
-      id = case_name, df_reactive = df_reactive,
-      df_list_reactive = shiny::reactiveValues(data_frames = NULL),
-      nclicks = shiny::reactiveVal(0), task = task, progress_file = progress_file
+      id = case_name, state = state,
+      task = task, progress_file = progress_file
     ),
     {
       do.call(session$setInputs, cfg$extra_inputs)

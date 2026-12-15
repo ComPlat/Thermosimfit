@@ -249,3 +249,11 @@ convert_num_to_int <- function(number) {
 is_integer <- function(x) {
   return(is.numeric(x) && x == round(x))
 }
+
+# reactive() invalidates its dependents on every recomputation, even if the
+# value did not change; reactiveVal only for a new value
+distinct_reactive <- function(f) {
+  value <- reactiveVal(isolate(f()))
+  observe(value(f()))
+  reactive(value())
+}

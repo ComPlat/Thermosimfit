@@ -34,6 +34,8 @@ cases <- list(
 run_vapro_batch_case <- function(case_name) {
   cfg <- cases[[case_name]]
   df_list <- suppressWarnings(tsf:::importDataBatch(cfg$path))
+  state <- tsf:::create_state()
+  state$data <- tsf:::input_data(df_list, batch = TRUE)
   lb_input <- paste0(cfg$bound_prefix, "_lb_vapro_batch")
   ub_input <- paste0(cfg$bound_prefix, "_ub_vapro_batch")
 
@@ -41,9 +43,8 @@ run_vapro_batch_case <- function(case_name) {
   shiny::testServer(
     tsf:::server_opti_sensi_batch,
     args = list(
-      id = case_name, df_reactive = shiny::reactiveValues(df = NULL, nsigs = 1L),
-      df_list_reactive = shiny::reactiveValues(data_frames = df_list),
-      nclicks = shiny::reactiveVal(0), task = task, progress_file = progress_file
+      id = case_name, state = state,
+      task = task, progress_file = progress_file
     ),
     {
       do.call(session$setInputs, cfg$extra_inputs)

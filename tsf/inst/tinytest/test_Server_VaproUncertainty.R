@@ -3,11 +3,13 @@ library(tinytest)
 
 if (!requireNamespace("shiny", quietly = TRUE)) exit_file("needs shiny")
 
-make_df_reactive <- function(path) {
+make_state <- function(path) {
   raw <- tsf:::importData(path)
   names(raw)[1] <- "var"
   names(raw)[2:ncol(raw)] <- paste0("signal", seq_len(ncol(raw) - 1L))
-  shiny::reactiveValues(df = raw, nsigs = ncol(raw) - 1L)
+  state <- tsf:::create_state()
+  state$data <- tsf:::input_data(list(raw))
+  state
 }
 
 task <- tsf:::Task$new()
@@ -16,15 +18,14 @@ progress_file <- tempfile()
 file.create(progress_file)
 
 path <- system.file("examples", "IDA.txt", package = "tsf")
-df_reactive <- make_df_reactive(path)
+state <- make_state(path)
 
 out <- NULL
 shiny::testServer(
   tsf:::server_opti_sensi_batch,
   args = list(
-    id = "IDA", df_reactive = df_reactive,
-    df_list_reactive = shiny::reactiveValues(data_frames = NULL),
-    nclicks = shiny::reactiveVal(0), task = task, progress_file = progress_file
+    id = "IDA", state = state,
+    task = task, progress_file = progress_file
   ),
   {
     # Drive a VAPRO Optimization to completion first (needed by VAPRO
