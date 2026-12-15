@@ -1,4 +1,4 @@
-FROM rocker/shiny:4.3.1
+FROM rocker/shiny:4.6.1
 
 RUN apt-get update && apt-get install -y \
   --no-install-recommends \
@@ -30,14 +30,23 @@ RUN install2.r --error --skipinstalled \
   nnls \
   jsonlite \
   readxl \
-  future \
-  promises
+  Rcpp \
+  RcppThread \
+  sundials \
+  httr \
+  openssl \
+  jose \
+  remotes
 
+# Only needed for the data exchange with the Chemotion ELN
+RUN Rscript -e 'remotes::install_github("ComPlat/OpenStats", subdir = "comeln", upgrade = "never")' \
+  && Rscript -e 'library(COMELN)'
 
-COPY ./tsf/ /home/tsf
-COPY ./app/ /home/
-RUN bash -c "cd /home/tsf; R CMD INSTALL ."
+COPY ./tsf/ /tmp/tsf
+RUN R CMD INSTALL /tmp/tsf && rm -rf /tmp/tsf
 
-ENV SHINY_LOG_STDERR=1
+# Enables the import from the ELN
+ENV RUN_MODE=SERVER
+
 EXPOSE 3838
-CMD Rscript /home/runApp.R
+CMD ["Rscript", "-e", "tsf::runApp(3838)"]

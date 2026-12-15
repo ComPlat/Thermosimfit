@@ -1,0 +1,6 @@
+# Only the package is needed
+*
+!tsf
+# Compiled on the host, does not have to fit to R in the image
+tsf/src/*.o
+tsf/src/*.so
