@@ -2,9 +2,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
   df <- reactive(active_df(state$data))
   nsigs <- reactive(if (is.null(state$data)) 0L else state$data@n_sigs)
   from_eln <- reactive(!is.null(state$data) && state$data@from_eln)
-  # Switching the active dataset replaces state$data, but must not count as
-  # new batch data (that would delete the batch uncertainty)
-  df_list <- distinct_reactive(function() batch_datasets(state$data))
+  df_list <- reactive(batch_datasets(state$data))
   nclicks <- function(value) {
     if (missing(value)) return(state$nclicks)
     state$nclicks <- value
@@ -24,6 +22,32 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     state$results <- results
   }
   moduleServer(id, function(input, output, session) {
+
+    # Starting a task invalidates its own result and every result computed
+    # from it; the user confirms before they are deleted. The task itself
+    # deletes them once it really started, so rejected inputs cost nothing.
+    pending_start <- reactiveVal(NULL)
+    confirm_run <- function(slot, start) {
+      if (nclicks() != 0) {
+        print_noti("Already running analysis", type = "warning")
+        return(NULL)
+      }
+      affected <- filled_slots(state$results[[id]], dependent_slots(slot))
+      if (length(affected) == 0) {
+        return(start())
+      }
+      pending_start(start)
+      showModal(delete_results_modal(session$ns("confirm_run"),
+        "Delete results?", unname(RESULT_LABELS[affected])
+      ))
+    }
+    observeEvent(input$confirm_run, {
+      start <- pending_start()
+      req(start)
+      pending_start(NULL)
+      removeModal()
+      start()
+    })
 
     # Render parameter boundaries
     # ===============================================================================
@@ -772,7 +796,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(NULL)
     }
 
-    observeEvent(input$Start_Opti, {
+    observeEvent(input$Start_Opti, confirm_run("pso_optimize", function() {
       # checks
       if (nclicks() != 0) {
         print_noti("Already running analysis", type = "warning")
@@ -823,7 +847,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       opti_message("Running optimization...")
       setup_done(TRUE)
       NULL
-    })
+    }))
 
     process_done <- function() {
       req(setup_done())
@@ -983,8 +1007,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # VAPRO is a deterministic grid search (no stochastic generations to show
     # progress across), so unlike PSO there is no live status feed - just
     # launch, poll until done, render.
-    vapro_opti_result_created <- reactiveVal(FALSE)
-    vapro_opti_result <- reactiveVal()
+    vapro_collected <- reactiveVal(FALSE)
     vapro_process <- reactiveVal()
     vapro_setup_done <- reactiveVal(FALSE)
     vapro_opti_result_signal_idx <- reactiveVal(1L)
@@ -997,7 +1020,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(NULL)
     }
 
-    observeEvent(input$Start_Vapro_Opti, {
+    observeEvent(input$Start_Vapro_Opti, confirm_run("vapro_optimize", function() {
       if (nclicks() != 0) {
         print_noti("Already running analysis", type = "warning")
         return(NULL)
@@ -1023,22 +1046,21 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
-      # clear everything
+      clear_res(dependent_slots("vapro_optimize"))
       vapro_setup_done(FALSE)
-      vapro_opti_result_created(FALSE)
+      vapro_collected(FALSE)
       vapro_process(task)
       invalid_time(1100)
       nclicks(nclicks() + 1)
       vapro_message("Running VAPRO optimization...")
       vapro_setup_done(TRUE)
       NULL
-    })
+    }))
 
     observeEvent(input$cancel_vapro, {
       req(nclicks() != 0)
       req(!is.null(vapro_process()))
       vapro_process()$cancel()
-      vapro_opti_result(NULL)
       vapro_process(NULL)
       nclicks(0)
       vapro_message("")
@@ -1054,42 +1076,36 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     }
 
     correct_results_vapro <- function() {
-      req(vapro_opti_result_created())
-      req(!is.null(vapro_opti_result()))
+      req(has_res("vapro_optimize"))
     }
 
-    get_vapro_opti_data <- reactive({
+    get_vapro_opti_data <- function() {
       req(vapro_process()$is_done())
       vapro_process()$collect()
-      e <- try(vapro_opti_result(vapro_process()$get_result()))
-      is_error <- inherits(e, "try-error") || is.null(vapro_opti_result()) ||
-        inherits(vapro_opti_result(), "ErrorClass")
-      if (is_error) {
-        if (inherits(vapro_opti_result(), "ErrorClass")) {
-          print_error(vapro_opti_result()$message)
-        }
-        vapro_opti_result(NULL)
-        vapro_message("")
-        vapro_process(NULL)
-        return(NULL)
+      res <- try(vapro_process()$get_result(), silent = TRUE)
+      if (inherits(res, "try-error")) {
+        print_error(conditionMessage(attr(res, "condition")))
+      } else if (inherits(res, "ErrorClass")) {
+        print_error(res$message)
+      } else if (!is.null(res)) {
+        set_res("vapro_optimize", as_vapro_result(res))
       }
-      clear_vapro_dependents()
       vapro_message("")
       vapro_process(NULL)
-    })
+    }
 
     # observe results
     observe({
       invalidateLater(invalid_time())
-      if (vapro_process_done() && !vapro_opti_result_created()) {
+      if (vapro_process_done() && !vapro_collected()) {
         get_vapro_opti_data()
-        vapro_opti_result_created(TRUE)
+        vapro_collected(TRUE)
       }
     })
 
     output$params_vapro <- renderDT({
       correct_results_vapro()
-      res <- vapro_opti_result()[[2]]
+      res <- get_res("vapro_optimize")@parameter
       names(res)[1] <- get_K_param()
       datatable(res, escape = FALSE) |>
         formatSignif(columns = 1:ncol(res), digits = 3)
@@ -1097,12 +1113,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     output$host_dye_plot_vapro <- renderPlot({
       correct_results_vapro()
-      vapro_opti_result()[[4]]
+      get_res("vapro_optimize")@d_hd_plot
     })
 
     output$metrices_vapro <- renderDT({
       correct_results_vapro()
-      res <- as.data.frame(vapro_opti_result()[[5]])
+      res <- get_res("vapro_optimize")@metrices
       names(res)[3] <- c("R<sup>2</sup>")
       names(res)[4] <- c("R<sup>2</sup> adjusted")
       datatable(res,
@@ -1113,7 +1129,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     output$signal_plot_vapro <- renderPlot({
       correct_results_vapro()
-      vapro_opti_result()[[3]][[vapro_opti_result_signal_idx()]]
+      get_res("vapro_optimize")@signal_plots[[vapro_opti_result_signal_idx()]]
     })
     observeEvent(input$next_signal_plot_vapro, ignoreInit = TRUE, {
       correct_results_vapro()
@@ -1148,7 +1164,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       },
       content = function(file) {
         correct_results_vapro()
-        result_val <- vapro_opti_result()
+        result_val <- get_res("vapro_optimize")
         if (input$file_type_vapro == "xlsx") {
           download_file_vapro(get_Model_capital(), file, result_val)
         } else {
@@ -1176,7 +1192,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       last_sensi_progress_pos <- reactiveVal(0)
       sensi_progress_count <- reactiveVal(0L)
 
-      observeEvent(input[[paste0("Start_Sensi", suffix)]], {
+      observeEvent(input[[paste0("Start_Sensi", suffix)]], confirm_run(slot, function() {
         if (nclicks() != 0) {
           print_noti("Already running analysis", type = "warning")
           return(NULL)
@@ -1220,7 +1236,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         sensi_message("Initializing...")
         sensi_setup_done(TRUE)
         NULL
-      })
+      }))
 
       sensi_process_done <- function() {
         req(sensi_setup_done())
@@ -1342,8 +1358,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     setup_sensitivity("_vapro",
       slot = "vapro_sensitivity",
       source = "vapro",
-      source_available = vapro_opti_result_created,
-      source_params = function() vapro_opti_result()$parameter,
+      source_available = function() has_res("vapro_optimize"),
+      source_params = function() get_res("vapro_optimize")@parameter,
       create_ap = create_additional_parameters_vapro,
       ecf_input = "error_calc_fct_vapro"
     )
@@ -1351,16 +1367,14 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # Batch analysis
     # ===============================================================================
     setup_batch_done <- reactiveVal(FALSE)
-    batch_results_created <- reactiveVal(FALSE)
+    batch_collected <- reactiveVal(FALSE)
     cancel_batch_clicked <- reactiveVal(FALSE)
     num_rep_batch <- reactiveVal()
     batch_process <- reactiveVal(NULL)
     last_batch_progress_pos <- reactiveVal(0)
     batch_progress_count <- reactiveVal(0L)
     batch_total <- reactiveVal(1L)
-    result_batch <- reactiveVal()
-    result_batch_raw <- reactiveVal()
-    batch_state <- reactiveValues(current_dataset = 1L, current_signal = 1L)
+    batch_state <-reactiveValues(current_dataset = 1L, current_signal = 1L)
 
     batch_progress_text <- function(done, total) {
       pct <- if (total > 0) round(100 * done / total) else 0
@@ -1445,7 +1459,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       }
     }
 
-    observeEvent(input$Start_Batch, {
+    observeEvent(input$Start_Batch, confirm_run("pso_batch", function() {
       # Check running analysis
       if (nclicks() != 0 ) {
         print_noti("Already running analysis")
@@ -1525,11 +1539,10 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
-      # clear everything
-      result_batch(NULL)
+      clear_res(dependent_slots("pso_batch"))
       invalid_time(1100)
       setup_batch_done(FALSE)
-      batch_results_created(FALSE)
+      batch_collected(FALSE)
       batch_process(task)
       batch_progress_count(0L)
       batch_total(size)
@@ -1537,7 +1550,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       batch_message(batch_progress_text(0L, size))
       setup_batch_done(TRUE)
       NULL
-    })
+    }))
 
     batch_process_done <- function() {
       req(setup_batch_done())
@@ -1592,75 +1605,61 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       update_status()
     })
 
-    get_data <- reactive({
+    get_data <- function() {
       req(batch_process()$is_done())
       batch_process()$collect()
       raw <- try(batch_process()$get_result())
+      batch_process(NULL)
       if (inherits(raw, "try-error") || inherits(raw, "ErrorClass")) {
-        batch_message("")
         print_error(if (inherits(raw, "ErrorClass")) raw$message else "Error in background process")
-        result_batch_raw(NULL)
         return(NULL)
       }
-      raw <- Filter(Negate(is.null), raw)
-      result_batch_raw(seperate_batch_results(raw))
-    })
+      values <- seperate_batch_results(Filter(Negate(is.null), raw))
+      e <- try({
+        state_plots <- plotStatesBatch(values, get_Model())
+        i_param_plots <- plotIParamsBatch(values, num_rep_batch())
+        ka_plots <- plotKaBatch(values, num_rep_batch())
+        metrices_plots <- plotMetricesBatch(values, num_rep_batch())
+        hd_d_plots <- plotDAndHDBatch(values, num_rep_batch())
+      })
+      if (inherits(e, "try-error")) {
+        print_noti("Run failed", type = "warning")
+        return(NULL)
+      }
+      set_res("pso_batch", as_pso_batch_result(
+        values, state_plots, i_param_plots, ka_plots, metrices_plots, hd_d_plots
+      ))
+    }
 
     # observe results
     observe({
       invalidateLater(invalid_time())
-      if (batch_process_done() && !batch_results_created()) {
+      if (batch_process_done() && !batch_collected()) {
+        batch_message("")
         get_data()
-        batch_results_created(TRUE)
-        clear_res("pso_batch_uncertainty")
-        # NOTE: clear status
-        session$sendCustomMessage(
-          type = get_update_field_batch(),
-          list(message = "")
-        )
-        values <- result_batch_raw()
-        req(!is.null(values))
-        e <- try({
-          state_plots <- plotStatesBatch(values, get_Model())
-          i_param_plots <- plotIParamsBatch(values, num_rep_batch())
-          ka_plots <- plotKaBatch(values, num_rep_batch())
-          metrices_plots <- plotMetricesBatch(values, num_rep_batch())
-          hd_d_plots <- plotDAndHDBatch(values, num_rep_batch())
-        })
-        if (inherits(e, "try-error")) {
-          print_noti("Run failed", type = "warning")
-        } else {
-          result_batch(structure(list(
-            values, state_plots = state_plots,
-            i_param_plots = i_param_plots,
-            ka_plots = ka_plots,
-            metrices_plots = metrices_plots,
-            hd_d_plots = hd_d_plots
-          ), class = "BatchResult"))
-          batch_process(NULL)
-        }
+        batch_collected(TRUE)
       }
     })
 
+    batch_result <- function() {
+      req(has_res("pso_batch"))
+      get_res("pso_batch")
+    }
+
     output$Ka_main_plot <- renderPlot({
-      req(inherits(result_batch(), "BatchResult"))
-      result_batch()$ka_plots[[1]]
+      batch_result()@ka_plots[[1]]
     })
     output$Ka_dataset_plot <- renderPlot({
-      req(inherits(result_batch(), "BatchResult"))
-      result_batch()$ka_plots[[2]][[batch_state$current_dataset]]
+      batch_result()@ka_plots[[2]][[batch_state$current_dataset]]
     })
     output$hd_d_dataset_plot <- renderPlot({
-      req(inherits(result_batch(), "BatchResult"))
-      result_batch()$hd_d_plots[[batch_state$current_dataset]]
+      batch_result()@hd_d_plots[[batch_state$current_dataset]]
     })
     output$I_dataset_signal_plot <- renderPlot({
-      req(inherits(result_batch(), "BatchResult"))
-      result_batch()$i_param_plots[[batch_state$current_dataset]][[batch_state$current_signal]]
+      batch_result()@i_param_plots[[batch_state$current_dataset]][[batch_state$current_signal]]
     })
     output$Signal_dataset_signal_plot <- renderPlot({
-      req(inherits(result_batch(), "BatchResult"))
-      result_batch()$state_plots[[batch_state$current_dataset]][[batch_state$current_signal]]
+      batch_result()@state_plots[[batch_state$current_dataset]][[batch_state$current_signal]]
     })
 
     observeEvent(input$previous_dataset, ignoreInit = TRUE, {
@@ -1701,21 +1700,13 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         "result.xlsx"
       },
       content = function(file) {
-        req(batch_results_created())
-        req(!is.null(result_batch()))
-        values <- result_batch()
-        download_batch_file(
-          get_Model_capital(),
-          file,
-          values
-        )
+        download_batch_file(get_Model_capital(), file, batch_result())
       }
     )
 
     # VAPRO-Batch
     # ===============================================================================
-    vapro_batch_result_created <- reactiveVal(FALSE)
-    vapro_batch_result <- reactiveVal()
+    vapro_batch_collected <- reactiveVal(FALSE)
     vapro_batch_process <- reactiveVal()
     vapro_batch_setup_done <- reactiveVal(FALSE)
     vapro_batch_total <- reactiveVal(1L)
@@ -1738,7 +1729,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       sprintf("[%s%s] %d%% (%d/%d datasets)", bar_done, bar_todo, pct, done, total)
     }
 
-    observeEvent(input$Start_Vapro_Batch, {
+    observeEvent(input$Start_Vapro_Batch, confirm_run("vapro_batch", function() {
       if (nclicks() != 0) {
         print_noti("Already running analysis", type = "warning")
         return(NULL)
@@ -1783,8 +1774,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
+      clear_res(dependent_slots("vapro_batch"))
       vapro_batch_setup_done(FALSE)
-      vapro_batch_result_created(FALSE)
+      vapro_batch_collected(FALSE)
       vapro_batch_process(task)
       vapro_batch_progress_count(0L)
       vapro_batch_total(length(dfs))
@@ -1794,13 +1786,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       vapro_batch_message(vapro_batch_progress_text(0L, length(dfs)))
       vapro_batch_setup_done(TRUE)
       NULL
-    })
+    }))
 
     observeEvent(input$cancel_vapro_batch, {
       req(nclicks() != 0)
       req(!is.null(vapro_batch_process()))
       vapro_batch_process()$cancel()
-      vapro_batch_result(NULL)
       vapro_batch_process(NULL)
       nclicks(0)
       vapro_batch_message("")
@@ -1815,29 +1806,25 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(TRUE)
     }
 
-    correct_results_vapro_batch <- function() {
-      req(vapro_batch_result_created())
-      req(!is.null(vapro_batch_result()))
+    vapro_batch_results <- function() {
+      req(has_res("vapro_batch"))
+      get_res("vapro_batch")@results
     }
 
-    get_vapro_batch_data <- reactive({
+    get_vapro_batch_data <- function() {
       req(vapro_batch_process()$is_done())
       vapro_batch_process()$collect()
-      e <- try(vapro_batch_result(vapro_batch_process()$get_result()))
-      is_error <- inherits(e, "try-error") || is.null(vapro_batch_result()) ||
-        inherits(vapro_batch_result(), "ErrorClass")
-      if (is_error) {
-        if (inherits(vapro_batch_result(), "ErrorClass")) {
-          print_error(vapro_batch_result()$message)
-        }
-        vapro_batch_result(NULL)
-        vapro_batch_message("")
-        vapro_batch_process(NULL)
-        return(NULL)
+      res <- try(vapro_batch_process()$get_result(), silent = TRUE)
+      if (inherits(res, "try-error")) {
+        print_error(conditionMessage(attr(res, "condition")))
+      } else if (inherits(res, "ErrorClass")) {
+        print_error(res$message)
+      } else if (is.list(res)) {
+        set_res("vapro_batch", as_vapro_batch_result(res))
       }
       vapro_batch_message("")
       vapro_batch_process(NULL)
-    })
+    }
 
     # poll: live progress text while running
     observe({
@@ -1864,9 +1851,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # observe results
     observe({
       invalidateLater(invalid_time())
-      if (vapro_batch_process_done() && !vapro_batch_result_created()) {
+      if (vapro_batch_process_done() && !vapro_batch_collected()) {
         get_vapro_batch_data()
-        vapro_batch_result_created(TRUE)
+        vapro_batch_collected(TRUE)
       }
     })
 
@@ -1874,8 +1861,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     output$dataset_label_vapro_batch <- renderText(paste0("Dataset Nr.", vapro_batch_dataset_idx()))
 
     output$Ka_main_plot_vapro_batch <- renderPlot({
-      correct_results_vapro_batch()
-      results <- vapro_batch_result()
+      results <- vapro_batch_results()
       rows <- lapply(seq_along(results), function(i) {
         res <- results[[i]]
         if (is.null(res)) {
@@ -1893,8 +1879,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     })
 
     output$summary_table_vapro_batch <- renderDT({
-      correct_results_vapro_batch()
-      res <- vapro_batch_result()[[vapro_batch_dataset_idx()]]
+      res <- vapro_batch_results()[[vapro_batch_dataset_idx()]]
       req(!is.null(res))
       params <- res$parameter
       names(params)[1] <- get_K_param()
@@ -1920,8 +1905,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     output$vapro_batch_download <- downloadHandler(
       filename = function() "result_vapro_batch.csv",
       content = function(file) {
-        correct_results_vapro_batch()
-        write.table(vapro_batch_table(vapro_batch_result()), file, sep = ",", row.names = FALSE)
+        write.table(vapro_batch_table(vapro_batch_results()), file, sep = ",", row.names = FALSE)
       }
     )
 
@@ -1939,7 +1923,6 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     uncertainty_collected <- reactiveVal(FALSE)
     # Both methods share one background pipeline (only one task runs at a time)
     uncertainty_method_used <- reactiveVal()
-    eln_uncertainty <- reactiveValues(vapro_bootstrap = NULL)
     uncertainty_process <- reactiveVal()
     uncertainty_setup_done <- reactiveVal(FALSE)
     cancel_uncertainty_clicked <- reactiveVal(FALSE)
@@ -1962,7 +1945,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         rwn(is_integer(input$unc_direct_nBoot),
           "Please enter an integer value for the number of bootstrap replicates")
       } else {
-        rwn(batch_results_created(),
+        rwn(has_res("pso_batch"),
           "Please run a batch analysis first")
         rwn(nsigs() == 1L,
           "The pooled batch uncertainty is currently only available for datasets with one signal")
@@ -2012,7 +1995,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           )
         ), silent = TRUE)
       } else {
-        values <- result_batch_raw()
+        values <- get_res("pso_batch")@values
         best_pct <- input$unc_best_pct
         n_boot <- convert_num_to_int(input$unc_n_boot)
         try(task$start(
@@ -2047,8 +2030,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       NULL
     }
 
-    observeEvent(input$Start_Uncertainty, start_uncertainty("direct"))
-    observeEvent(input$Start_Uncertainty_batch, start_uncertainty("batch"))
+    observeEvent(input$Start_Uncertainty,
+      confirm_run(UNCERTAINTY_SLOTS[["direct"]], function() start_uncertainty("direct"))
+    )
+    observeEvent(input$Start_Uncertainty_batch,
+      confirm_run(UNCERTAINTY_SLOTS[["batch"]], function() start_uncertainty("batch"))
+    )
 
     cancel_uncertainty <- function() {
       req(nclicks() != 0)
@@ -2134,8 +2121,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # reuses a prior Optimization run. Always runs the ast2ast engine (fast,
     # matches the rest of the app's default) - that engine only supports
     # Rel. Error, so error_calc_fct isn't exposed here.
-    vapro_uncertainty_result_created <- reactiveVal(FALSE)
-    vapro_uncertainty_result <- reactiveVal()
+    vapro_uncertainty_collected <- reactiveVal(FALSE)
     vapro_uncertainty_process <- reactiveVal()
     vapro_uncertainty_setup_done <- reactiveVal(FALSE)
     cancel_vapro_uncertainty_clicked <- reactiveVal(FALSE)
@@ -2148,12 +2134,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(NULL)
     }
 
-    observeEvent(input$Start_Vapro_Uncertainty, {
+    observeEvent(input$Start_Vapro_Uncertainty, confirm_run("vapro_uncertainty", function() {
       if (nclicks() != 0) {
         print_noti("Already running analysis", type = "warning")
         return(NULL)
       }
-      rwn(vapro_opti_result_created(),
+      rwn(has_res("vapro_optimize"),
         "Please run a VAPRO optimization first")
       rwn(!is.na(input$vapro_unc_nBoot),
         "Please enter a value for the number of bootstrap replicates")
@@ -2190,15 +2176,16 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
+      clear_res(dependent_slots("vapro_uncertainty"))
       vapro_uncertainty_setup_done(FALSE)
-      vapro_uncertainty_result_created(FALSE)
+      vapro_uncertainty_collected(FALSE)
       vapro_uncertainty_process(task)
       invalid_time(1100)
       nclicks(nclicks() + 1)
       vapro_uncertainty_message("Running uncertainty estimation... this can take a while.")
       vapro_uncertainty_setup_done(TRUE)
       NULL
-    })
+    }))
 
     observeEvent(input$cancel_Vapro_Uncertainty, {
       req(nclicks() != 0)
@@ -2228,81 +2215,49 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(TRUE)
     }
 
-    get_vapro_uncertainty_data <- reactive({
+    get_vapro_uncertainty_data <- function() {
       req(vapro_uncertainty_process()$is_done())
       vapro_uncertainty_process()$collect()
-      e <- try(vapro_uncertainty_result(vapro_uncertainty_process()$get_result()))
-      is_error <- inherits(e, "try-error") || is.null(vapro_uncertainty_result()) ||
-        inherits(vapro_uncertainty_result(), "ErrorClass")
-      if (is_error) {
-        if (inherits(vapro_uncertainty_result(), "ErrorClass")) {
-          print_error(vapro_uncertainty_result()$message)
-        }
-        vapro_uncertainty_result(NULL)
-        vapro_uncertainty_message("")
-        vapro_uncertainty_process(NULL)
-        return(NULL)
+      res <- try(vapro_uncertainty_process()$get_result(), silent = TRUE)
+      if (inherits(res, "try-error")) {
+        print_error(conditionMessage(attr(res, "condition")))
+      } else if (inherits(res, "ErrorClass")) {
+        print_error(res$message)
+      } else if (is.data.frame(res)) {
+        set_res("vapro_uncertainty", as_uncertainty_result(res, "vapro_bootstrap"))
       }
-      eln_uncertainty$vapro_bootstrap <- vapro_uncertainty_result()
       vapro_uncertainty_message("")
       vapro_uncertainty_process(NULL)
-    })
+    }
 
     observe({
       invalidateLater(invalid_time())
-      if (vapro_uncertainty_process_done() && !vapro_uncertainty_result_created()) {
+      if (vapro_uncertainty_process_done() && !vapro_uncertainty_collected()) {
         get_vapro_uncertainty_data()
-        vapro_uncertainty_result_created(TRUE)
+        vapro_uncertainty_collected(TRUE)
       }
     })
 
-    correct_results_vapro_uncertainty <- function() {
-      req(vapro_uncertainty_result_created())
-      req(!is.null(vapro_uncertainty_result()))
+    vapro_uncertainty_table <- function() {
+      req(has_res("vapro_uncertainty"))
+      get_res("vapro_uncertainty")@table
     }
 
     output$vapro_uncertainty_plot <- renderPlot({
-      correct_results_vapro_uncertainty()
-      plot_uncertainty_result(vapro_uncertainty_result())
+      plot_uncertainty_result(vapro_uncertainty_table())
     })
 
     output$vapro_uncertainty_table <- renderDT({
-      correct_results_vapro_uncertainty()
-      datatable(vapro_uncertainty_result(), rownames = FALSE) |>
+      datatable(vapro_uncertainty_table(), rownames = FALSE) |>
         formatSignif(columns = c("estimate", "lower", "upper"), digits = 3)
     })
 
     output$vapro_uncertainty_download <- downloadHandler(
       filename = function() "result_vapro_uncertainty.csv",
       content = function(file) {
-        correct_results_vapro_uncertainty()
-        write.table(vapro_uncertainty_result(), file, sep = ",", row.names = FALSE, col.names = TRUE)
+        write.table(vapro_uncertainty_table(), file, sep = ",", row.names = FALSE, col.names = TRUE)
       }
     )
-
-    # Clear results based on an outdated fit or dataset
-    # ===============================================================================
-    clear_uncertainty <- function(method) {
-      eln_uncertainty[[method]] <- NULL
-      if (method == "vapro_bootstrap") {
-        vapro_uncertainty_result(NULL)
-        vapro_uncertainty_result_created(FALSE)
-      }
-    }
-
-    clear_vapro_dependents <- function() {
-      clear_uncertainty("vapro_bootstrap")
-      clear_res("vapro_sensitivity")
-    }
-
-    observeEvent(df(), ignoreInit = TRUE, {
-      clear_res(c("pso_sensitivity", "pso_uncertainty"))
-      clear_vapro_dependents()
-    })
-
-    observeEvent(df_list(), ignoreInit = TRUE, {
-      clear_res("pso_batch_uncertainty")
-    })
 
     # Send to ELN
     # ===============================================================================
@@ -2314,15 +2269,15 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       uncertainty <- list(
         pso_direct = if (has_res("pso_uncertainty")) get_res("pso_uncertainty")@table,
         pso_batch = if (has_res("pso_batch_uncertainty")) get_res("pso_batch_uncertainty")@table,
-        vapro_bootstrap = eln_uncertainty$vapro_bootstrap
+        vapro_bootstrap = if (has_res("vapro_uncertainty")) get_res("vapro_uncertainty")@table
       )
       list(
         pso = get_res("pso_optimize"),
-        vapro = if (vapro_opti_result_created()) vapro_opti_result(),
+        vapro = get_res("vapro_optimize"),
         sensitivity_pso = get_res("pso_sensitivity"),
         sensitivity_vapro = get_res("vapro_sensitivity"),
-        pso_batch = if (batch_results_created()) result_batch(),
-        vapro_batch = if (vapro_batch_result_created()) vapro_batch_result(),
+        pso_batch = get_res("pso_batch"),
+        vapro_batch = get_res("vapro_batch"),
         uncertainty = Filter(Negate(is.null), uncertainty)
       )
     }
@@ -2333,39 +2288,25 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       })
     })
 
-    # Used by the main server before new data replaces the current data
+    # Used by the main server after new data replaced the old results
     # ===============================================================================
-    reset_parameter_state <- function(state) {
-      state$idx <- 1L
-      state$Is <- list()
-      state$confirmed <- list()
-      state$Is_old <- list()
+    reset_parameter_state <- function(ps) {
+      ps$idx <- 1L
+      ps$Is <- list()
+      ps$confirmed <- list()
+      ps$Is_old <- list()
     }
 
-    has_results <- function() {
-      eln_has_results(collect_eln_results()) ||
-        isTRUE(vapro_uncertainty_result_created())
-    }
-
-    clear_all <- function() {
-      clear_res(names(RESULT_LABELS))
+    reset_view <- function() {
       opti_result_signal_idx(1L)
-      vapro_opti_result(NULL)
-      vapro_opti_result_created(FALSE)
       vapro_opti_result_signal_idx(1L)
-      clear_uncertainty("vapro_bootstrap")
-      result_batch(NULL)
-      result_batch_raw(NULL)
-      batch_results_created(FALSE)
       batch_state$current_dataset <- 1L
       batch_state$current_signal <- 1L
-      vapro_batch_result(NULL)
-      vapro_batch_result_created(FALSE)
       vapro_batch_dataset_idx(1L)
       reset_parameter_state(parameter_state)
       reset_parameter_state(parameter_state_batch)
     }
 
-    list(has_results = has_results, clear_all = clear_all)
+    list(reset_view = reset_view)
   })
 }

@@ -56,7 +56,7 @@ eln_write_xlsx <- function(model_label, file, results) {
     if (!is.null(results$pso_batch)) add_batch_sheet(wb, "PSO batch", model_label, results$pso_batch)
   )
   if (!is.null(results$vapro_batch)) {
-    add_table_sheet(wb, "VAPRO batch", vapro_batch_table(results$vapro_batch))
+    add_table_sheet(wb, "VAPRO batch", vapro_batch_table(results$vapro_batch@results))
   }
   for (method in intersect(names(ELN_UNCERTAINTY_LABELS), names(results$uncertainty))) {
     add_table_sheet(wb, ELN_UNCERTAINTY_SHEETS[[method]], results$uncertainty[[method]])

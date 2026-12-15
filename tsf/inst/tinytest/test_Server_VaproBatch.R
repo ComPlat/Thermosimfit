@@ -58,9 +58,9 @@ run_vapro_batch_case <- function(case_name) {
       for (i in 1:180) {
         Sys.sleep(0.25)
         session$elapse(300)
-        if (vapro_batch_result_created()) break
+        if (vapro_batch_collected()) break
       }
-      out <<- list(created = vapro_batch_result_created(), result = vapro_batch_result())
+      out <<- list(created = has_res("vapro_batch"), result = get_res("vapro_batch")@results)
     }
   )
   list(out = out, n_datasets = length(df_list))
@@ -69,7 +69,7 @@ run_vapro_batch_case <- function(case_name) {
 test_vapro_batch_server <- function(case_name) {
   res <- run_vapro_batch_case(case_name)
   out <- res$out
-  expect_true(out$created, info = paste(case_name, "vapro_batch_result_created"))
+  expect_true(out$created, info = paste(case_name, "vapro_batch result stored"))
   expect_true(is.list(out$result), info = paste(case_name, "result is a list"))
   expect_equal(length(out$result), res$n_datasets, info = paste(case_name, "one entry per dataset"))
   for (r in out$result) {

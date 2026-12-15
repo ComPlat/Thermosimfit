@@ -59,7 +59,7 @@ shiny::testServer(
     for (i in 1:200) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (batch_results_created()) break
+      if (batch_collected()) break
     }
 
     # "direct" method (Uncertainty task)
@@ -80,7 +80,7 @@ shiny::testServer(
       session$elapse(300)
       if (has_res("pso_batch_uncertainty")) break
     }
-    batch_result <<- get_res("pso_batch_uncertainty")@table
+    uncertainty_batch <<- get_res("pso_batch_uncertainty")@table
   }
 )
 
@@ -92,9 +92,9 @@ test_direct_uncertainty <- function() {
 test_direct_uncertainty()
 
 test_batch_uncertainty <- function() {
-  expect_true(is.data.frame(batch_result), info = "batch method returns a data.frame")
-  expect_equal(names(batch_result), c("param", "estimate", "lower", "upper"))
-  expect_equal(nrow(batch_result), 4L, info = "one row per core parameter (Ka + I0/IHD/ID)")
+  expect_true(is.data.frame(uncertainty_batch), info = "batch method returns a data.frame")
+  expect_equal(names(uncertainty_batch), c("param", "estimate", "lower", "upper"))
+  expect_equal(nrow(uncertainty_batch), 4L, info = "one row per core parameter (Ka + I0/IHD/ID)")
 }
 test_batch_uncertainty()
 

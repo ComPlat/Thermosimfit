@@ -68,9 +68,9 @@ run_batch_case <- function(case_name) {
       for (i in 1:180) {
         Sys.sleep(0.25)
         session$elapse(300)
-        if (batch_results_created()) break
+        if (batch_collected()) break
       }
-      out <<- list(created = batch_results_created(), result = result_batch())
+      out <<- list(created = has_res("pso_batch"), result = get_res("pso_batch"))
     }
   )
   list(out = out, n_datasets = length(df_list))
@@ -79,9 +79,9 @@ run_batch_case <- function(case_name) {
 test_batch_server <- function(case_name) {
   res <- run_batch_case(case_name)
   out <- res$out
-  expect_true(out$created, info = paste(case_name, "batch_results_created"))
-  expect_true(inherits(out$result, "BatchResult"), info = paste(case_name, "result is BatchResult"))
-  values <- out$result[[1]]
+  expect_true(out$created, info = paste(case_name, "pso_batch result stored"))
+  expect_true(is(out$result, "PsoBatchResult"), info = paste(case_name, "result is PsoBatchResult"))
+  values <- out$result@values
   expect_true(is.list(values$params), info = paste(case_name, "params is a list"))
   expect_equal(length(values$params), res$n_datasets, info = paste(case_name, "one params entry per dataset"))
   for (p in values$params) {

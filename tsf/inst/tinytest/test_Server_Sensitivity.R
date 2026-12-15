@@ -87,7 +87,7 @@ run_sensitivity_case <- function(case_name) {
       session$setInputs(sens_bounds_vapro = 15)
       session$setInputs(Start_Sensi_vapro = 1)
       session$elapse(300)
-      refused_vapro <<- !has_res("vapro_sensitivity") && !vapro_opti_result_created()
+      refused_vapro <<- !has_res("vapro_sensitivity") && !has_res("vapro_optimize")
 
       session$setInputs(sens_bounds = 15)
       session$setInputs(Start_Sensi = 1)

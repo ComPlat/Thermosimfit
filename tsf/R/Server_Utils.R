@@ -250,10 +250,18 @@ is_integer <- function(x) {
   return(is.numeric(x) && x == round(x))
 }
 
-# reactive() invalidates its dependents on every recomputation, even if the
-# value did not change; reactiveVal only for a new value
-distinct_reactive <- function(f) {
-  value <- reactiveVal(isolate(f()))
-  observe(value(f()))
-  reactive(value())
+delete_results_modal <- function(confirm_id, title, labels) {
+  modalDialog(
+    title = title,
+    p("The following results will be deleted:"),
+    tags$ul(lapply(labels, tags$li)),
+    p("Save the results you want to keep before you continue."),
+    footer = tagList(
+      modalButton("Cancel"),
+      actionButton(confirm_id, "Delete results and continue",
+        icon = icon("trash"), class = "btn-danger"
+      )
+    ),
+    easyClose = FALSE
+  )
 }

@@ -166,23 +166,23 @@ add_vapro_sheet <- function(wb, sheet, model, result_val) {
   )
 
   curr_row <- 3
-  data_trajectories <- result_val$data
+  data_trajectories <- result_val@data
   writeData(wb, sheet, data_trajectories, startRow = curr_row)
   curr_row <- curr_row + dim(data_trajectories)[1] + 5
 
-  parameter <- result_val$parameter
+  parameter <- result_val@parameter
   writeData(wb, sheet, parameter, startRow = curr_row)
   curr_row <- curr_row + dim(parameter)[1] + 3
 
   bounds <- data.frame(
     info = c("lower boundary", "upper boundary"),
-    value = c(result_val$lowerBounds[[1]], result_val$upperBounds[[1]])
+    value = c(result_val@lower_bounds[[1]], result_val@upper_bounds[[1]])
   )
-  names(bounds)[2] <- names(result_val$lowerBounds)[1]
+  names(bounds)[2] <- names(result_val@lower_bounds)[1]
   writeData(wb, sheet, bounds, startRow = curr_row)
   curr_row <- curr_row + dim(bounds)[1] + 5
 
-  metrices <- result_val$metrices
+  metrices <- result_val@metrices
   writeData(wb, sheet, metrices, startRow = curr_row)
   curr_row <- curr_row + dim(metrices)[1] + 5
 
@@ -190,13 +190,13 @@ add_vapro_sheet <- function(wb, sheet, model, result_val) {
 
   d_hd_plot_file <- tempfile(fileext = ".png")
   ggsave(d_hd_plot_file,
-    plot = result_val$d_hd_plot, width = 15, height = 15, limitsize = FALSE
+    plot = result_val@d_hd_plot, width = 15, height = 15, limitsize = FALSE
   )
   tempfile_plots[[1]] <- d_hd_plot_file
   insertImage(wb, sheet, d_hd_plot_file, startRow = curr_row)
   curr_row <- curr_row + 15
 
-  ps <- result_val$signal_plots
+  ps <- result_val@signal_plots
   for (i in seq_len(length(ps))) {
     plot_file <- tempfile(fileext = ".png")
     ggsave(plot_file, plot = ps[[i]], width = 15, height = 15, limitsize = FALSE)
@@ -206,8 +206,8 @@ add_vapro_sheet <- function(wb, sheet, model, result_val) {
   }
 
   add_info <- data.frame(
-    as.data.frame(t(result_val$additionalParameters)),
-    nGrid = result_val$nGrid
+    as.data.frame(t(result_val@additional_parameters)),
+    nGrid = result_val@n_grid
   )
   writeData(
     wb, sheet,
@@ -232,13 +232,13 @@ add_vapro_sheet <- function(wb, sheet, model, result_val) {
 
 download_csv_vapro <- function(model, file, result_val) {
   write.table(paste0("Model: ", model, " (VAPRO)"), file)
-  data_trajectories <- result_val$data
+  data_trajectories <- result_val@data
   write.table(data_trajectories, file,
     append = TRUE,
     sep = ",", row.names = FALSE
   )
 
-  parameter <- result_val$parameter
+  parameter <- result_val@parameter
   write.table(parameter, file,
     append = TRUE,
     sep = ",", row.names = FALSE
@@ -246,23 +246,23 @@ download_csv_vapro <- function(model, file, result_val) {
 
   bounds <- data.frame(
     info = c("lower boundary", "upper boundary"),
-    value = c(result_val$lowerBounds[[1]], result_val$upperBounds[[1]])
+    value = c(result_val@lower_bounds[[1]], result_val@upper_bounds[[1]])
   )
-  names(bounds)[2] <- names(result_val$lowerBounds)[1]
+  names(bounds)[2] <- names(result_val@lower_bounds)[1]
   write.table(bounds, file,
     append = TRUE,
     sep = ",", row.names = FALSE
   )
 
-  metrices <- result_val$metrices
+  metrices <- result_val@metrices
   write.table(metrices, file,
     append = TRUE,
     sep = ",", row.names = FALSE
   )
 
   add_info <- data.frame(
-    as.data.frame(t(result_val$additionalParameters)),
-    nGrid = result_val$nGrid
+    as.data.frame(t(result_val@additional_parameters)),
+    nGrid = result_val@n_grid
   )
   write.table(add_info, file,
     append = TRUE,
@@ -304,7 +304,7 @@ download_batch_file <- function(model, file, list) {
 
 add_batch_sheet <- function(wb, sheet, model, list) {
   env_files <- new.env(); env_files$l <- list()
-  result_val <- list[[1]]
+  result_val <- list@values
   addWorksheet(wb, sheet)
   writeData(wb, sheet,
     paste0("Model: ", model),
@@ -334,18 +334,18 @@ add_batch_sheet <- function(wb, sheet, model, list) {
   curr_row <- curr_row + dim(metrices)[1] + 5
 
   # Ka plots
-  ka_plots <- list$ka_plots
+  ka_plots <- list@ka_plots
   curr_row <- insert_plot_batch(wb, sheet, ka_plots[[1]], curr_row, env_files)
   for (i in seq_len(length(ka_plots[[2]]))) {
     curr_row <- insert_plot_batch(wb, sheet, ka_plots[[2]][[i]], curr_row, env_files)
   }
 
-  hd_d_dataset_plots <- list$hd_d_plots
+  hd_d_dataset_plots <- list@hd_d_plots
   for (i in seq_len(length(hd_d_dataset_plots))) {
     curr_row <- insert_plot_batch(wb, sheet, hd_d_dataset_plots[[i]], curr_row, env_files)
   }
 
-  I_plots <- list$i_param_plots
+  I_plots <- list@i_param_plots
   for (i in seq_len(length(I_plots))) {
     ps_per_signal <- I_plots[[i]]
     for (j in seq_len(length(ps_per_signal))) {
@@ -353,7 +353,7 @@ add_batch_sheet <- function(wb, sheet, model, list) {
     }
   }
 
-  Sig_plots <- list$state_plots
+  Sig_plots <- list@state_plots
   for (i in seq_len(length(Sig_plots))) {
     ps_per_signal <- Sig_plots[[i]]
     for (j in seq_len(length(ps_per_signal))) {

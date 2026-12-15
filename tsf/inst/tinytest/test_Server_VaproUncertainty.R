@@ -37,7 +37,7 @@ shiny::testServer(
     for (i in 1:60) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (vapro_opti_result_created()) break
+      if (vapro_collected()) break
     }
 
     session$setInputs(vapro_unc_nBoot = 10)
@@ -45,9 +45,9 @@ shiny::testServer(
     for (i in 1:60) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (vapro_uncertainty_result_created()) break
+      if (has_res("vapro_uncertainty")) break
     }
-    out <<- vapro_uncertainty_result()
+    out <<- get_res("vapro_uncertainty")@table
   }
 )
 

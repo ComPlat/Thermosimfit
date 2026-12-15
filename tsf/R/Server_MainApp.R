@@ -97,58 +97,51 @@ server <- function(input, output, session) {
     state$data <- input_data(list_dataframes, batch = TRUE)
   }
 
-  # New data invalidates every result of every model, so the user has to
-  # confirm before they are deleted. The file is validated first so that a
-  # broken upload never costs any results.
-  pending_upload <- reactiveVal(NULL)
+  # Changing the data invalidates results of every model; the user confirms
+  # before they are deleted. Uploads are validated first so that a broken
+  # file never costs any results.
+  pending_change <- reactiveVal(NULL)
 
-  request_upload <- function(commit) {
+  request_data_change <- function(slots, change, reset_view = FALSE) {
     if (state$nclicks != 0) {
-      print_noti("Please stop the running analysis before uploading new data", type = "warning")
+      print_noti("Please stop the running analysis before changing the data", type = "warning")
       return()
     }
-    has_results <- any(vapply(models, function(m) m$has_results(), logical(1)))
-    if (!has_results) {
-      commit()
+    affected <- lapply(state$results, filled_slots, slots)
+    labels <- unlist(lapply(names(affected), function(id) {
+      if (length(affected[[id]]) == 0) return(NULL)
+      paste0(MODEL_UI_SPECS[[id]]$title, ": ", RESULT_LABELS[affected[[id]]])
+    }))
+    if (length(labels) == 0) {
+      change()
       return()
     }
-    pending_upload(commit)
-    showModal(modalDialog(
-      title = "Delete all results?",
-      p("Uploading new data deletes all results of all models",
-        "(optimizations, sensitivity, uncertainty and batch analyses)."),
-      p("Save the results you want to keep before you continue."),
-      footer = tagList(
-        modalButton("Cancel"),
-        actionButton("confirm_new_upload", "Delete results and upload",
-          icon = icon("trash"), class = "btn-danger"
-        )
-      ),
-      easyClose = FALSE
-    ))
+    pending_change(list(slots = slots, change = change, reset_view = reset_view))
+    showModal(delete_results_modal("confirm_data_change", "Delete results?", labels))
   }
 
-  observeEvent(input$confirm_new_upload, {
-    req(pending_upload())
-    commit <- pending_upload()
-    pending_upload(NULL)
+  observeEvent(input$confirm_data_change, {
+    pending <- pending_change()
+    req(pending)
+    pending_change(NULL)
     removeModal()
-    for (m in models) m$clear_all()
-    commit()
+    state$results <- lapply(state$results, clear_slots, pending$slots)
+    if (pending$reset_view) for (m in models) m$reset_view()
+    pending$change()
   })
 
   observeEvent(input$upload, {
     req(input$upload)
     df <- load_single(input$upload$datapath)
     req(!is.null(df))
-    request_upload(function() commit_single(df))
+    request_data_change(names(RESULT_LABELS), function() commit_single(df), reset_view = TRUE)
   })
 
   observeEvent(input$upload_batch, {
     req(input$upload_batch)
     list_dataframes <- load_batch(input$upload_batch$datapath)
     req(!is.null(list_dataframes))
-    request_upload(function() commit_batch(list_dataframes))
+    request_data_change(names(RESULT_LABELS), function() commit_batch(list_dataframes), reset_view = TRUE)
   })
 
   output$active_dataset_label <- renderText({
@@ -157,10 +150,17 @@ server <- function(input, output, session) {
     sprintf("Dataset %d of %d", state$data@active, n)
   })
 
+  # Only the single-run results belong to the active dataset
+  switch_dataset <- function(i) {
+    request_data_change(SINGLE_RUN_SLOTS, function() {
+      state$data <- set_active(state$data, i)
+    })
+  }
+
   observeEvent(input$previous_dataset_import, {
     req(batch_datasets(state$data))
     if (state$data@active > 1L) {
-      state$data <- set_active(state$data, state$data@active - 1L)
+      switch_dataset(state$data@active - 1L)
     } else {
       showNotification("Already at the first dataset", type = "error")
     }
@@ -170,7 +170,7 @@ server <- function(input, output, session) {
     n <- length(batch_datasets(state$data))
     req(n > 0L)
     if (state$data@active < n) {
-      state$data <- set_active(state$data, state$data@active + 1L)
+      switch_dataset(state$data@active + 1L)
     } else {
       showNotification("Already at the last dataset", type = "error")
     }
