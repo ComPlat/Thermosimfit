@@ -199,7 +199,7 @@ server_inputs <- function(input, output, session, ctx) {
       values <- unlist(Is[[sig]][paste0(spec$signal, "_", bound)])
       names(values) <- paste0(
         if (length(Is) > 1) paste0("Sig. Nr.", sig, " "),
-        signal_label(spec$signal), signal_unit(spec$signal)
+        signal_names(spec)
       )
       values
     }))

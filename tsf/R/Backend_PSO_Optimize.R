@@ -47,20 +47,16 @@ opti <- function(case, lowerBounds, upperBounds,
                  engine = c("ast2ast", "r")) {
   engine <- match.arg(engine)
   validation <- tryCatch(expr = {
-    if (!is.character(case)) {
-      stop("case has to be of type character")
-    }
-    if (!(case %in% c("dba_dye_const", "dba_host_const", "ida", "gda"))) {
-      stop("case is neither dba_dye_const, dba_host_const, ida or gda")
-    }
+    check_case(case)
+    n_min <- n_fit_params(model_spec(case))
     if (!is.numeric(lowerBounds)) {
       return(ErrorClass$new("lowerBounds have to be of type numeric"))
     }
     if (length(lowerBounds) == 0) {
       stop("lowerBounds vector seems to be empty")
     }
-    if (length(lowerBounds) < 4) {
-      stop("lowerBounds vector has less than 4 entries")
+    if (length(lowerBounds) < n_min) {
+      stop(sprintf("lowerBounds vector has less than %d entries", n_min))
     }
     if (!is.numeric(upperBounds)) {
       stop("upperBounds have to be of type numeric")
@@ -68,8 +64,8 @@ opti <- function(case, lowerBounds, upperBounds,
     if (length(upperBounds) == 0) {
       stop("upperBounds vector seems to be empty")
     }
-    if (length(upperBounds) < 4) {
-      stop("upperBounds vector has less than 4 entries")
+    if (length(upperBounds) < n_min) {
+      stop(sprintf("upperBounds vector has less than %d entries", n_min))
     }
     if (!is.character(path) && !is.data.frame(path)) {
       stop("path has to be of type character or a data.frame")
@@ -77,15 +73,7 @@ opti <- function(case, lowerBounds, upperBounds,
     if (!is.numeric(additionalParameters)) {
       stop("additionalParameters have to be of type numeric")
     }
-    if (case == "hg" && length(additionalParameters) != 1) {
-      stop("additionalParameters have to be of length 1")
-    }
-    if (case == "ida" && length(additionalParameters) != 3) {
-      stop("additionalParameters have to be of length 3")
-    }
-    if (case == "gda" && length(additionalParameters) != 3) {
-      stop("additionalParameters have to be of length 3")
-    }
+    check_n_additional_parameters(case, additionalParameters)
     if (!is.numeric(seed) && !is.integer(seed) && !is.null(seed)) {
       stop("Invalid seed argument found")
     }
@@ -166,61 +154,16 @@ opti <- function(case, lowerBounds, upperBounds,
   )
   n_sigs <- ncol(df) - 1
 
-  lossFct <- tryCatch(
-    expr = {
-      if (case == "dba_host_const") {
-        lossFctHG
-      } else if (case == "dba_dye_const") {
-        lossFctDBA
-      } else if (case == "ida") {
-        lossFctIDA
-      } else if (case == "gda") {
-        lossFctGDA
-      }
-    },
+  lossFct <- pso_loss_fct(case)
+
+  env <- tryCatch(
+    build_loss_env(case, df, additionalParameters, error_fct),
     error = function(e) {
       return(NULL)
-    },
-    interrupt = function(e) {
+    }, interrupt = function(e) {
       return(NULL)
     }
   )
-
-  env <- tryCatch(expr = {
-    env <- new.env()
-    env$error_calc_fct <- error_fct
-    env$n_sigs <- n_sigs
-    if (case == "dba_host_const") {
-      names(df)[1] <- "dye"
-      env$dye <- df[, 1]
-      env$signal <- df[, -1] |> as.data.frame()
-      env$h0 <- additionalParameters[1]
-    } else if (case == "dba_dye_const") {
-      names(df)[1] <- "host"
-      env$host <- df[, 1]
-      env$signal <- df[, -1] |> as.data.frame()
-      env$d0 <- additionalParameters[1]
-    } else if (case == "ida") {
-      names(df)[1] <- "guest"
-      env$ga <- df[, 1]
-      env$signal <- df[, -1] |> as.data.frame()
-      env$h0 <- additionalParameters[1]
-      env$d0 <- additionalParameters[2]
-      env$kd <- additionalParameters[3]
-    } else if (case == "gda") {
-      names(df)[1] <- "dye"
-      env$dye <- df[, 1]
-      env$signal <- df[, -1] |> as.data.frame()
-      env$h0 <- additionalParameters[1]
-      env$ga0 <- additionalParameters[2]
-      env$kd <- additionalParameters[3]
-    }
-    env
-  }, error = function(e) {
-    return(NULL)
-  }, interrupt = function(e) {
-    return(NULL)
-  })
 
   loss_particle_a2a <- NULL
   add_params <- NULL
@@ -257,7 +200,7 @@ opti <- function(case, lowerBounds, upperBounds,
         additionalParameters, case
       )
       signal_plots <- plot_signals(df, case, n_sigs)
-      d_hd_plot <- plot_d_hd(df, case, n_sigs)
+      d_hd_plot <- plot_species(df, case)
       return(list(
         data = df, parameter = params,
         signal_plots = signal_plots,
@@ -279,7 +222,7 @@ opti <- function(case, lowerBounds, upperBounds,
         additionalParameters, case
       )
       signal_plots <- plot_signals(df, case, n_sigs)
-      d_hd_plot <- plot_d_hd(df, case, n_sigs)
+      d_hd_plot <- plot_species(df, case)
 
       return(list(
         data = df, parameter = params,

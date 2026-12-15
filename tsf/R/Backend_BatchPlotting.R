@@ -30,17 +30,13 @@ hide_x_axis <- function() {
 }
 
 plotStatesBatch <- function(list, case) {
-  case_df <- data.frame(
-    dba_host_const = "total Dye measured [M]",
-    dba_dye_const = "total Host measured [M]",
-    ida = "total Guest measured [M]",
-    gda = "total Dye measured [M]"
-  )
-  x_col <- case_df[case] |> as.character()
+  spec <- model_spec(case)
+  x_col <- titrated_column(spec)
 
   list <- list[["states"]]
   df <- Reduce(rbind, list)
-  nsigs <- (ncol(df) - 5L) / 2L
+  # besides the signals: titrated, species, repetition and dataset
+  nsigs <- (ncol(df) - 3L - length(spec$species)) / 2L
   dataset_col <- ncol(df)
   repetion_col <- ncol(df) - 1L
   lapply(unique(df$dataset), function(i) {
@@ -63,21 +59,22 @@ plotStatesBatch <- function(list, case) {
   })
 }
 
-plotIParamsBatch <- function(list, num_rep = 1) {
+plotIParamsBatch <- function(list, case) {
+  spec <- model_spec(case)
   list <- list[["params"]]
   df <- Reduce(rbind, list)
-  nsigs <- (ncol(df) - 3L) / 3L
-  i_inds <- 2:(1 + nsigs*3)
+  # besides the signal parameters: ka, repetition and dataset
+  i_inds <- (length(spec$ka) + 1L):(ncol(df) - 2L)
   lapply(unique(df$dataset), function(i) {
     sub <- df[df$dataset == i, ]
     sub <- sub[, i_inds]
-    inds <- split(seq_len(ncol(sub)), ceiling(seq_along(sub) / 3))
+    inds <- split(seq_len(ncol(sub)), ceiling(seq_along(sub) / length(spec$signal)))
     subs <- lapply(inds, function(i) sub[, i, drop = FALSE])
     lapply(subs, function(s) {
       sig <- names(s)[[1]]
       sig <- gsub(".*(Nr\\.?[0-9]+).*", "\\1", sig)
       title <- paste0("Dataset Nr.", i, " Signal ", sig)
-      names(s) <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
+      names(s) <- signal_names(spec)
       s <- stack(s)
       ggplot(data = s) +
         geom_boxplot(aes(y = values, group = 1L)) +
@@ -89,29 +86,29 @@ plotIParamsBatch <- function(list, num_rep = 1) {
   })
 }
 
-plotKaBatch <- function(list, num_rep = 1) {
+plotKaBatch <- function(list, case) {
   list <- list[["params"]]
   df <- Reduce(rbind, list)
-  df <- df[, c(1, ncol(df) - 1, ncol(df))]
-  x_col <- names(df)[1]
+  # One plot per binding constant, side by side
+  ka_plot <- function(df, title) {
+    plots <- lapply(ka_names(model_spec(case)), function(ka) {
+      ggplot() +
+        geom_boxplot(data = df, aes(y = .data[[ka]])) +
+        labs(title = title) +
+        tsf_plot_theme() +
+        hide_x_axis()
+    })
+    Reduce(`+`, plots)
+  }
   ps <- list()
-  ps[[1]] <- ggplot() +
-    geom_boxplot(data = df, aes(y = .data[[x_col]])) +
-    labs(title = "All datasets") +
-    tsf_plot_theme() +
-    hide_x_axis()
+  ps[[1]] <- ka_plot(df, "All datasets")
   ps[[2]] <- lapply(unique(df$dataset), function(i) {
-    sub <- df[df$dataset == i, ]
-    ggplot() +
-      geom_boxplot(data = sub, aes(y = .data[[x_col]])) +
-      labs(title = sprintf("Dataset Nr.%s", i)) +
-      tsf_plot_theme() +
-      hide_x_axis()
+    ka_plot(df[df$dataset == i, ], sprintf("Dataset Nr.%s", i))
   })
   ps
 }
 
-plotMetricesBatch <- function(list, num_rep = 1) {
+plotMetricesBatch <- function(list) {
   list <- list[["metrices"]]
   df <- Reduce(rbind, list)
   nsigs <- length(unique(df[["Signal"]]))
@@ -131,23 +128,21 @@ plotMetricesBatch <- function(list, num_rep = 1) {
   })
 }
 
-plotDAndHDBatch <- function(list, num_rep = 1) {
+# One plot per species, side by side
+plotSpeciesBatch <- function(list, case) {
+  spec <- model_spec(case)
+  x_col <- titrated_column(spec)
   list <- list[["states"]]
   df <- Reduce(rbind, list)
-  df <- df[, c(1, rev(ncol(df):(ncol(df) - 3)))]
-  x_col <- names(df)[1]
   lapply(unique(df$dataset), function(i) {
     sub <- df[df$dataset == i, ]
-    pdye <- ggplot() +
-      geom_boxplot(data = sub, aes(x = .data[[x_col]],
-        y = .data[["free Dye simulated [M]"]],
-        group = .data[[x_col]])) +
-      labs(title = sprintf("Dataset Nr.%s", i))
-    phostdye <- ggplot() +
-      geom_boxplot(data = sub, aes(x = .data[[x_col]],
-        y = .data[["Host-Dye simulated [M]"]],
-        group = .data[[x_col]])) +
-      labs(title = sprintf("Dataset Nr.%s", i))
-    (pdye + phostdye) & tsf_plot_theme()
+    plots <- lapply(SPECIES[species_order(spec)], function(species) {
+      ggplot() +
+        geom_boxplot(data = sub, aes(x = .data[[x_col]],
+          y = .data[[species$column]],
+          group = .data[[x_col]])) +
+        labs(title = sprintf("Dataset Nr.%s", i))
+    })
+    Reduce(`+`, plots) & tsf_plot_theme()
   })
 }

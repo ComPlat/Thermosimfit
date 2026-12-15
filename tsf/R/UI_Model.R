@@ -373,7 +373,8 @@ pso_batch_panel <- function(id) {
       tools = prev_next_buttons(id, "previous_dataset", "next_dataset", "dataset")
     ),
     titled_card(
-      "Dataset details — Ka & HD/D", NS(id, "dataset_label"),
+      paste("Dataset details — Ka &", paste(toupper(MODEL_SPECS[[id]]$species), collapse = "/")),
+      NS(id, "dataset_label"),
       bslib::layout_columns(
         plotOutput(NS(id, "Ka_dataset_plot"), height = 380),
         plotOutput(NS(id, "hd_d_dataset_plot"), height = 380)

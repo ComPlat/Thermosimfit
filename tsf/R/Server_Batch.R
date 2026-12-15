@@ -3,7 +3,6 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
   setup_batch_done <- reactiveVal(FALSE)
   batch_collected <- reactiveVal(FALSE)
   cancel_batch_clicked <- reactiveVal(FALSE)
-  num_rep_batch <- reactiveVal()
   batch_process <- reactiveVal(NULL)
   last_batch_progress_pos <- reactiveVal(0)
   batch_progress_count <- reactiveVal(0L)
@@ -61,7 +60,6 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
     # check seed case
     seed <- input$Seed
     num_rep <- as.integer(input$NumRepDataset)
-    num_rep_batch(num_rep)
     seed_case <- determine_seed_case(seed, num_rep)
     seed_origin <- NULL
     if (seed_case == 3) {
@@ -200,10 +198,10 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
     values <- seperate_batch_results(Filter(Negate(is.null), raw))
     e <- try({
       state_plots <- plotStatesBatch(values, ctx$spec$case)
-      i_param_plots <- plotIParamsBatch(values, num_rep_batch())
-      ka_plots <- plotKaBatch(values, num_rep_batch())
-      metrices_plots <- plotMetricesBatch(values, num_rep_batch())
-      hd_d_plots <- plotDAndHDBatch(values, num_rep_batch())
+      i_param_plots <- plotIParamsBatch(values, ctx$spec$case)
+      ka_plots <- plotKaBatch(values, ctx$spec$case)
+      metrices_plots <- plotMetricesBatch(values)
+      hd_d_plots <- plotSpeciesBatch(values, ctx$spec$case)
     })
     if (inherits(e, "try-error")) {
       print_noti("Run failed", type = "warning")

@@ -1,53 +1,9 @@
-vapro_loss_fct <- function(case) {
-  if (case == "dba_host_const") {
-    lossFctHGVapro
-  } else if (case == "dba_dye_const") {
-    lossFctDBAVapro
-  } else if (case == "ida") {
-    lossFctIDAVapro
-  } else if (case == "gda") {
-    lossFctGDAVapro
-  }
-}
-
 VAPRO_ERROR_FCT_MESSAGE <- "VAPRO only supports the error function 'rel. Error'"
 
 # The NNLS step weights the residuals relative to the signal. Any other error
 # function would fit Ka by a different criterion than I0, IHD and ID.
 is_vapro_error_fct <- function(error_calc_fct) {
   identical(error_calc_fct, "rel. Error") || identical(error_calc_fct, "Rel. Error")
-}
-
-vapro_build_env <- function(case, df, additionalParameters, error_fct) {
-  env <- new.env()
-  env$error_calc_fct <- error_fct
-  env$n_sigs <- ncol(df) - 1
-  if (case == "dba_host_const") {
-    names(df)[1] <- "dye"
-    env$dye <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-  } else if (case == "dba_dye_const") {
-    names(df)[1] <- "host"
-    env$host <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$d0 <- additionalParameters[1]
-  } else if (case == "ida") {
-    names(df)[1] <- "guest"
-    env$ga <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-    env$d0 <- additionalParameters[2]
-    env$kd <- additionalParameters[3]
-  } else if (case == "gda") {
-    names(df)[1] <- "dye"
-    env$dye <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-    env$ga0 <- additionalParameters[2]
-    env$kd <- additionalParameters[3]
-  }
-  env
 }
 
 deep_copy_environment <- function(env) {
@@ -137,12 +93,7 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
                        nGrid = 1000L,
                        error_calc_fct = "Rel. Error") {
   validation <- tryCatch(expr = {
-    if (!is.character(case)) {
-      stop("case has to be of type character")
-    }
-    if (!(case %in% c("dba_dye_const", "dba_host_const", "ida", "gda"))) {
-      stop("case is neither dba_dye_const, dba_host_const, ida or gda")
-    }
+    check_case(case)
     if (!is.numeric(lowerBounds)) {
       stop("lowerBounds have to be of type numeric")
     }
@@ -167,15 +118,7 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
     if (!is.numeric(additionalParameters)) {
       stop("additionalParameters have to be of type numeric")
     }
-    if (case %in% c("dba_host_const", "dba_dye_const") && length(additionalParameters) != 1) {
-      stop("additionalParameters have to be of length 1")
-    }
-    if (case == "ida" && length(additionalParameters) != 3) {
-      stop("additionalParameters have to be of length 3")
-    }
-    if (case == "gda" && length(additionalParameters) != 3) {
-      stop("additionalParameters have to be of length 3")
-    }
+    check_n_additional_parameters(case, additionalParameters)
     if (!is.numeric(nGrid) && !is.integer(nGrid)) {
       stop("nGrid has to be of type numeric or integer")
     }
@@ -214,7 +157,7 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
   n_sigs <- ncol(df) - 1
 
   lossFct <- vapro_loss_fct(case)
-  env <- vapro_build_env(case, df, additionalParameters, error_fct)
+  env <- build_loss_env(case, df, additionalParameters, error_fct)
 
   tryCatch(
     {
@@ -223,18 +166,14 @@ opti_vapro <- function(case, lowerBounds, upperBounds,
 
       params <- create_params_df(res, case, n_sigs)
       df <- create_data_df(df, res, case, n_sigs)
-      bound_name <- if (case %in% c("dba_host_const", "dba_dye_const")) {
-        "Ka(HD) [1/M]"
-      } else {
-        "Ka(HG) [1/M]"
-      }
+      bound_name <- ka_names(model_spec(case))
       lowerBounds <- stats::setNames(data.frame(lowerBounds), bound_name)
       upperBounds <- stats::setNames(data.frame(upperBounds), bound_name)
       additionalParameters <- correct_names_additional_param(
         additionalParameters, case
       )
       signal_plots <- plot_signals(df, case, n_sigs)
-      d_hd_plot <- plot_d_hd(df, case, n_sigs)
+      d_hd_plot <- plot_species(df, case)
       return(list(
         data = df, parameter = params,
         signal_plots = signal_plots,

@@ -169,34 +169,19 @@ check_error_calc_function <- function(f) {
 
 # additional parameters utilities
 correct_names_additional_param <- function(df, case) {
-  if (case == "dba_host_const") {
-    names(df) <- c("Host [M]")
-  } else if (case == "dba_dye_const") {
-    names(df) <- c("Dye [M]")
-  } else if (case == "ida") {
-    names(df) <- c("Host [M]", "Dye [M]", "Ka(HD) [1/M]")
-  } else if (case == "gda") {
-    names(df) <- c("Host [M]", "Guest [M]", "Ka(HD) [1/M]")
-  }
+  consts <- names(model_spec(case)$consts)
+  names(df) <- vapply(CONSTS[consts], function(const) const$column, character(1), USE.NAMES = FALSE)
   return(df)
 }
 
 # Parameter utilities
 correct_names_params <- function(df, case, n_sigs) {
-  if (case == "dba_host_const") {
-    names(df)[1] <- "Ka(HD) [1/M]"
-  } else if (case == "dba_dye_const") {
-    names(df)[1] <- "Ka(HD) [1/M]"
-  } else if (case == "ida") {
-    names(df)[1] <- "Ka(HG) [1/M]"
-  } else if (case == "gda") {
-    names(df)[1] <- "Ka(HG) [1/M]"
-  }
-  names <- vapply(1:n_sigs,
-    function(i) {
-      paste0("Sig Nr.", i, " ", c("I(0)", "I(HD) [1/M]", "I(D) [1/M]"))
-    }, character(3))
-  names(df)[-1] <- names
+  spec <- model_spec(case)
+  ka <- seq_along(spec$ka)
+  names(df)[ka] <- ka_names(spec)
+  names(df)[-ka] <- unlist(lapply(seq_len(n_sigs), function(i) {
+    paste0("Sig Nr.", i, " ", signal_names(spec))
+  }))
   return(df)
 }
 
@@ -207,56 +192,28 @@ create_params_df <- function(res, case, n_sigs) {
 }
 
 # data utilities
-correct_names_data <- function(df, case) {
-  nc <- ncol(df)
-  last2 <- (nc-1):(nc)
-  if (case == "dba_host_const") {
-    names(df)[1] <- "total Dye measured [M]"
-    names(df)[last2] <- c("free Dye simulated [M]", "Host-Dye simulated [M]")
-  } else if (case == "dba_dye_const") {
-    names(df)[1] <- "total Host measured [M]"
-    names(df)[last2] <- c("free Dye simulated [M]", "Host-Dye simulated [M]")
-  } else if (case == "ida") {
-    names(df)[1] <- "total Guest measured [M]"
-    names(df)[last2] <- c("free Dye simulated [M]", "Host-Dye simulated [M]")
-  } else if (case == "gda") {
-    names(df)[1] <- "total Dye measured [M]"
-    names(df)[last2] <- c("free Dye simulated [M]", "Host-Dye simulated [M]")
-  }
-  return(df)
-}
 create_data_df <- function(df, res, case, n_sigs) {
+  spec <- model_spec(case)
+  names(df)[1] <- titrated_column(spec)
   for (i in 2:(n_sigs + 1)) {
     names(df)[i] <- paste0("Sig. Nr. ", i - 1, " measured")
   }
   for (i in seq_len(n_sigs)) {
     df[[paste0("Sig. Nr. ", i, " simulated")]] <- res[[1]][, i]
   }
-  df$d <- res[[1]][, n_sigs + 1]
-  df$hd <- res[[1]][, n_sigs + 2]
-  return(correct_names_data(df, case))
+  for (species in species_order(spec)) {
+    df[[SPECIES[[species]]$column]] <- res[[1]][[species]]
+  }
+  return(df)
 }
 
 # plotting utilities
 add_axis_labels <- function(p, case, ylabel) {
-  case_df <- data.frame(
-    dba_host_const = "total Dye measured [M]",
-    dba_dye_const = "total Host measured [M]",
-    ida = "total Guest measured [M]",
-    gda = "total Dye measured [M]"
-  )
-  x_col <- case_df[case] |> as.character()
-  p + xlab(x_col) + ylab(ylabel)
+  p + xlab(titrated_column(model_spec(case))) + ylab(ylabel)
 }
 
 plot_signals <- function(df, case, nsigs) {
-  case_df <- data.frame(
-    dba_host_const = "total Dye measured [M]",
-    dba_dye_const = "total Host measured [M]",
-    ida = "total Guest measured [M]",
-    gda = "total Dye measured [M]"
-  )
-  x_col <- case_df[case] |> as.character()
+  x_col <- titrated_column(model_spec(case))
 
   dfs <- lapply(1:nsigs, function(i) {
     temp <- data.frame(
@@ -284,37 +241,52 @@ plot_signals <- function(df, case, nsigs) {
 }
 
 
-plot_d_hd <- function(df, case, nsigs) {
-  case_df <- data.frame(
-    dba_host_const = "total Dye measured [M]",
-    dba_dye_const = "total Host measured [M]",
-    ida = "total Guest measured [M]",
-    gda = "total Dye measured [M]"
-  )
-  x_col <- case_df[case] |> as.character()
+# One plot per species, side by side
+plot_species <- function(df, case) {
+  spec <- model_spec(case)
+  plots <- lapply(SPECIES[species_order(spec)], function(species) {
+    species_df <- data.frame(
+      x = df[, titrated_column(spec)],
+      y = df[, species$column]
+    )
+    p <- ggplot(
+      data = species_df,
+      aes(x = x, y = y)
+    ) +
+      geom_point() +
+      tsf_plot_theme()
+    add_axis_labels(p, case, species$axis)
+  })
+  Reduce(`+`, plots)
+}
 
-  df_d <- data.frame(
-    x = df[, x_col],
-    y = df[, "free Dye simulated [M]"]
-  )
-  df_hd <- data.frame(
-    x = df[, x_col],
-    y = df[, "Host-Dye simulated [M]"]
-  )
-  p1 <- ggplot(
-    data = df_d,
-    aes(x = x, y = y)
-  ) +
-    geom_point() +
-    tsf_plot_theme()
-  p1 <- add_axis_labels(p1, case, "Dye [M]")
+# The bootstrap names the signal parameters I0_sig1, Ihd_sig1, ...
+bootstrap_signal_names <- function(spec, n_sigs) {
+  signal <- sub("^I(.+)$", "I\\L\\1", spec$signal, perl = TRUE)
+  paste0(signal, "_sig", rep(seq_len(n_sigs), each = length(signal)))
+}
 
-  p2 <- ggplot(
-    data = df_hd,
-    aes(x = x, y = y)
-  ) +
-    geom_point() +
-    tsf_plot_theme()
-  p2 <- add_axis_labels(p2, case, "Host-Dye [M]")
-  p1 + p2
+# ka_draws, signal_draws: one row per successful replicate, one column per
+# parameter
+bootstrap_tables <- function(case, n_sigs, ka_draws, signal_draws, loss = NULL) {
+  spec <- model_spec(case)
+  colnames(signal_draws) <- bootstrap_signal_names(spec, n_sigs)
+
+  percentiles <- function(x) stats::quantile(x, c(0.025, 0.5, 0.975), na.rm = TRUE)
+  per_param <- function(f) c(apply(ka_draws, 2, f), apply(signal_draws, 2, f))
+  summary <- data.frame(
+    param = c(ka_names(spec), colnames(signal_draws)),
+    mean = c(apply(ka_draws, 2, mean), colMeans(signal_draws)),
+    sd = per_param(stats::sd),
+    q025 = per_param(function(x) percentiles(x)[1]),
+    q500 = per_param(function(x) percentiles(x)[2]),
+    q975 = per_param(function(x) percentiles(x)[3]),
+    row.names = NULL
+  )
+
+  draws <- data.frame(ka_draws, signal_draws)
+  names(draws)[seq_along(spec$ka)] <- ka_names(spec)
+  draws$loss <- loss
+
+  list(draws = draws, summary = summary)
 }

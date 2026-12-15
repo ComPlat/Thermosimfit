@@ -71,7 +71,7 @@ build_add_params_gda_a2a <- function(df, additionalParameters) {
   )
 }
 
-# Dispatch table mirroring vapro_loss_fct()/vapro_build_env() (Backend_VAPRO_Optimize.R)
+# Dispatch table mirroring solve_species()/build_loss_env() (Backend_PSO_LossFunctions.R)
 # for the side compiled from inst/tools/: which loss/grid-search functions and
 # add_params builder apply to a given `case`.
 vapro_a2a_spec <- function(case) {
@@ -81,22 +81,19 @@ vapro_a2a_spec <- function(case) {
       grid_fct = grid_search_dba_a2a,
       build_add_params = function(df, additionalParameters) {
         build_add_params_dba_a2a(df, additionalParameters, case)
-      },
-      bound_name = "Ka(HD) [1/M]"
+      }
     )
   } else if (case == "ida") {
     list(
       loss_fct = loss_fct_ida_a2a,
       grid_fct = grid_search_ida_a2a,
-      build_add_params = build_add_params_ida_a2a,
-      bound_name = "Ka(HG) [1/M]"
+      build_add_params = build_add_params_ida_a2a
     )
   } else if (case == "gda") {
     list(
       loss_fct = loss_fct_gda_a2a,
       grid_fct = grid_search_gda_a2a,
-      build_add_params = build_add_params_gda_a2a,
-      bound_name = "Ka(HG) [1/M]"
+      build_add_params = build_add_params_gda_a2a
     )
   } else {
     stop("case has to be one of dba_dye_const, dba_host_const, ida or gda")
@@ -149,7 +146,7 @@ opti_vapro_ast2ast <- function(case, lowerBounds, upperBounds,
   df <- if (!is.data.frame(path)) importData(path) else path
 
   # ---- R / nnls-package approach -----------------------------------------
-  env <- vapro_build_env(case, df, additionalParameters, get_error_calc_fct("Rel. Error"))
+  env <- build_loss_env(case, df, additionalParameters, get_error_calc_fct("Rel. Error"))
   r_fit <- vapro_grid_search(vapro_loss_fct(case), env, lowerBounds, upperBounds, nGrid)
 
   # ---- ast2ast approach ---------------------------------------------------
@@ -220,7 +217,7 @@ vapro_ast2ast_bootstrap <- function(case, lowerBounds, upperBounds,
   }
 
   bindingParameterDraws <- rep(NA_real_, nBoot)
-  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = 3 * numberOfSignals)
+  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = length(model_spec(case)$signal) * numberOfSignals)
   lossDraws <- rep(NA_real_, nBoot)
   failureCount <- 0L
 
@@ -266,34 +263,17 @@ vapro_ast2ast_bootstrap <- function(case, lowerBounds, upperBounds,
   }
 
   successfulReplicates <- !is.na(bindingParameterDraws)
-  bindingParameterDraws <- bindingParameterDraws[successfulReplicates]
-  linearParameterDraws <- linearParameterDraws[successfulReplicates, , drop = FALSE]
-  lossDraws <- lossDraws[successfulReplicates]
-
-  linearParameterNames <- as.vector(vapply(seq_len(numberOfSignals), function(signalIndex) {
-    paste0(c("I0", "Ihd", "Id"), "_sig", signalIndex)
-  }, character(3L)))
-  colnames(linearParameterDraws) <- linearParameterNames
-
-  percentiles <- function(x) stats::quantile(x, c(0.025, 0.5, 0.975), na.rm = TRUE)
-  summaryDf <- data.frame(
-    param = c(spec$bound_name, linearParameterNames),
-    mean = c(mean(bindingParameterDraws), colMeans(linearParameterDraws)),
-    sd = c(stats::sd(bindingParameterDraws), apply(linearParameterDraws, 2, stats::sd)),
-    q025 = c(percentiles(bindingParameterDraws)[1], apply(linearParameterDraws, 2, function(x) percentiles(x)[1])),
-    q500 = c(percentiles(bindingParameterDraws)[2], apply(linearParameterDraws, 2, function(x) percentiles(x)[2])),
-    q975 = c(percentiles(bindingParameterDraws)[3], apply(linearParameterDraws, 2, function(x) percentiles(x)[3])),
-    row.names = NULL
+  tables <- bootstrap_tables(case, numberOfSignals,
+    matrix(bindingParameterDraws[successfulReplicates], ncol = 1L),
+    linearParameterDraws[successfulReplicates, , drop = FALSE],
+    lossDraws[successfulReplicates]
   )
 
-  draws <- data.frame(bindingParameterDraws, linearParameterDraws, loss = lossDraws)
-  names(draws)[1] <- spec$bound_name
-
   list(
-    draws = draws,
-    summary = summaryDf,
+    draws = tables$draws,
+    summary = tables$summary,
     sigma = stats::setNames(sigma, paste0("sig", seq_len(numberOfSignals))),
-    n_success = length(bindingParameterDraws),
+    n_success = sum(successfulReplicates),
     n_fail = failureCount,
     seed = seed,
     point_estimate = pointEstimate

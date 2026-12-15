@@ -57,30 +57,18 @@ sobolVariance <- function(lossFct, env, lb, ub, parameterNames, runAsShiny) {
 #' sensitivity("ida", res[[2]], path, c(4.3, 6.0, 7079458), 20)
 sensitivity <- function(case, parameters, path, additionalParameters,
                         percentage = NULL, OffsetBoundaries = NULL, runAsShiny = FALSE, error_calc_fct = "rel. Error") {
-  if (!is.character(case)) {
-    stop("case has to be of type character")
-  }
-  if (!(case %in% c("dba_dye_const", "dba_host_const", "ida", "gda"))) {
-    stop("case is neither dba_dye_const, dba_host_const, ida or gda")
-  }
+  check_case(case)
   if (!is.data.frame(parameters)) {
     stop("optimizedParameters have to be of type data.frame")
   }
   if (length(parameters) == 0) {
     stop("optimizedParameters vector seems to be empty")
   }
-  if (length(parameters) < 4) {
-    stop("optimizedParameters vector has less than 4 entries")
+  n_min <- n_fit_params(model_spec(case))
+  if (length(parameters) < n_min) {
+    stop(sprintf("optimizedParameters vector has less than %d entries", n_min))
   }
-  if (case == "hg" && length(additionalParameters) != 1) {
-    stop("additionalParameters have to be of length 1")
-  }
-  if (case == "ida" && length(additionalParameters) != 3) {
-    stop("additionalParameters have to be of length 3")
-  }
-  if (case == "gda" && length(additionalParameters) != 3) {
-    stop("additionalParameters have to be of length 3")
-  }
+  check_n_additional_parameters(case, additionalParameters)
   error_fct <- NULL
   error_fct_name <- NULL
   if (is.character(error_calc_fct)) {
@@ -126,42 +114,11 @@ sensitivity <- function(case, parameters, path, additionalParameters,
   } else {
     df <- path
   }
-  n_sigs <- ncol(df) - 1
 
   parameterNames <- names(parameters) # TODO: requires check that names exist
   parameters <- as.numeric(parameters)
-  env <- new.env()
-  env$error_calc_fct <- error_fct
-  env$n_sigs <- n_sigs
-  if (case == "dba_host_const") {
-    names(df) <- c("dye", "signal")
-    lossFct <- lossFctHG
-    env$dye <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-  } else if (case == "dba_dye_const") {
-    names(df) <- c("host", "signal")
-    lossFct <- lossFctDBA
-    env$host <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$d0 <- additionalParameters[1]
-  } else if (case == "ida") {
-    names(df) <- c("guest", "signal")
-    lossFct <- lossFctIDA
-    env$ga <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-    env$d0 <- additionalParameters[2]
-    env$kd <- additionalParameters[3]
-  } else if (case == "gda") {
-    names(df) <- c("dye", "signal")
-    lossFct <- lossFctGDA
-    env$dye <- df[, 1]
-    env$signal <- df[, -1] |> as.data.frame()
-    env$h0 <- additionalParameters[1]
-    env$ga0 <- additionalParameters[2]
-    env$kd <- additionalParameters[3]
-  }
+  lossFct <- pso_loss_fct(case)
+  env <- build_loss_env(case, df, additionalParameters, error_fct)
   tryCatch(expr = {
     sobolVariance(lossFct, env, lowerBounds, upperBounds, parameterNames, runAsShiny)
   }, interrupt = function(e) {

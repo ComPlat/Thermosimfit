@@ -1,15 +1,3 @@
-pso_loss_fct <- function(case) {
-  if (case == "dba_host_const") {
-    lossFctHG
-  } else if (case == "dba_dye_const") {
-    lossFctDBA
-  } else if (case == "ida") {
-    lossFctIDA
-  } else if (case == "gda") {
-    lossFctGDA
-  }
-}
-
 pso_error_code <- function(error_calc_fct) {
   if (identical(error_calc_fct, "rel. Error") || identical(error_calc_fct, "Rel. Error")) {
     1L

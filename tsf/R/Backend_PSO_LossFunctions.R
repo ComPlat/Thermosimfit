@@ -1,113 +1,78 @@
-# DBA is case DBA with const dye and increasing host
-lossFctDBA <- function(parameter, env, eval = FALSE) {
-  sol <- solve_h_dba(parameter[1], env$host, env$d0)
-  if (anyNA(sol$d)) {
+# Concentrations of the species of a model, a list with one vector per species.
+# NA where no physical solution exists.
+solve_species <- function(case, ka, env) {
+  switch(case,
+    dba_dye_const = solve_h_dba(ka, env$host, env$d0),
+    dba_host_const = solve_h_dba(ka, env$h0, env$dye),
+    ida = solve_h_ida_gda(env$kd, ka, env$h0, env$d0, env$ga),
+    gda = solve_h_ida_gda(env$kd, ka, env$h0, env$dye, env$ga0)
+  )
+}
+
+# What the loss functions need besides the parameters
+build_loss_env <- function(case, df, additionalParameters, error_fct) {
+  spec <- model_spec(case)
+  env <- new.env()
+  env$error_calc_fct <- error_fct
+  env$n_sigs <- ncol(df) - 1
+  env[[TITRATED_ENV_NAMES[[spec$titrated]]]] <- df[, 1]
+  env$signal <- df[, -1] |> as.data.frame()
+  consts <- names(spec$consts)
+  for (i in seq_along(consts)) {
+    env[[CONSTS[[consts[i]]]$env]] <- additionalParameters[i]
+  }
+  env
+}
+
+mean_signal_error <- function(insilico_signals, env) {
+  mean(
+    Map(env$error_calc_fct, insilico_signals, as.list(env$signal)) |> unlist(),
+    na.rm = TRUE
+  )
+}
+
+pso_loss <- function(spec, parameter, env, eval) {
+  ka <- seq_along(spec$ka)
+  sol <- solve_species(spec$case, parameter[ka], env)
+  if (anyNA(sol, recursive = TRUE)) {
     return(.Machine$double.xmax)
   }
 
-  if (env$n_sigs > 1) {
-    params <- matrix(parameter[-1], nrow = 3L)
-    insilico_signals <- lapply(1:ncol(env$signal), function(x) {
-      ps <- params[, x]
-      ps[[1]] + ps[[2]] * sol$hd + ps[[3]] * sol$d
-    })
-  } else {
-    insilico_signals <- list(
-      parameter[[2]] + parameter[[3]] * sol$hd + parameter[[4]] * sol$d
-    )
-  }
+  params <- matrix(parameter[-ka], nrow = length(spec$signal))
+  insilico_signals <- lapply(seq_len(env$n_sigs), function(sig) {
+    signal <- params[1, sig]
+    for (i in seq_along(spec$species)) {
+      signal <- signal + params[i + 1, sig] * sol[[spec$species[i]]]
+    }
+    signal
+  })
 
   if (eval) {
     insilico_signals <- Reduce(cbind, insilico_signals)
-    return(data.frame(insilico_signals, d = sol$d, hd = sol$hd))
+    return(data.frame(insilico_signals, sol[species_order(spec)]))
   }
-  return(mean(
-    Map(env$error_calc_fct, insilico_signals, as.list(env$signal)) |> unlist(),
-    na.rm = TRUE
-  ))
+  mean_signal_error(insilico_signals, env)
+}
+
+# DBA is case DBA with const dye and increasing host
+lossFctDBA <- function(parameter, env, eval = FALSE) {
+  pso_loss(MODEL_SPECS$DBA, parameter, env, eval)
 }
 
 # HG is DBA with increasing dye
 lossFctHG <- function(parameter, env, eval = FALSE) {
-  sol <- solve_h_dba(parameter[1], env$h0, env$dye)
-  if (anyNA(sol$d)) {
-    return(.Machine$double.xmax)
-  }
-
-  if (env$n_sigs > 1) {
-    params <- matrix(parameter[-1], nrow = 3L)
-    insilico_signals <- lapply(1:ncol(env$signal), function(x) {
-      ps <- params[, x]
-      ps[[1]] + ps[[2]] * sol$hd + ps[[3]] * sol$d
-    })
-  } else {
-    insilico_signals <- list(
-      parameter[[2]] + parameter[[3]] * sol$hd + parameter[[4]] * sol$d
-    )
-  }
-
-  if (eval) {
-    insilico_signals <- Reduce(cbind, insilico_signals)
-    return(data.frame(insilico_signals, d = sol$d, hd = sol$hd))
-  }
-  return(mean(
-    Map(env$error_calc_fct, insilico_signals, as.list(env$signal)) |> unlist(),
-    na.rm = TRUE
-  ))
+  pso_loss(MODEL_SPECS$HG, parameter, env, eval)
 }
 
 lossFctIDA <- function(parameter, env, eval = FALSE) {
-  sol <- solve_h_ida_gda(env$kd, parameter[1], env$h0, env$d0, env$ga)
-  if (anyNA(sol$d)) {
-    return(.Machine$double.xmax)
-  }
-
-  if (env$n_sigs > 1) {
-    params <- matrix(parameter[-1], nrow = 3L)
-    insilico_signals <- lapply(1:ncol(env$signal), function(x) {
-      ps <- params[, x]
-      ps[[1]] + ps[[2]] * sol$hd + ps[[3]] * sol$d
-    })
-  } else {
-    insilico_signals <- list(
-      parameter[[2]] + parameter[[3]] * sol$hd + parameter[[4]] * sol$d
-    )
-  }
-
-  if (eval) {
-    insilico_signals <- Reduce(cbind, insilico_signals)
-    return(data.frame(insilico_signals, d = sol$d, hd = sol$hd))
-  }
-  return(mean(
-    Map(env$error_calc_fct, insilico_signals, as.list(env$signal)) |> unlist(),
-    na.rm = TRUE
-  ))
+  pso_loss(MODEL_SPECS$IDA, parameter, env, eval)
 }
 
 lossFctGDA <- function(parameter, env, eval = FALSE) {
-  sol <- solve_h_ida_gda(env$kd, parameter[1], env$h0, env$dye, env$ga0)
-  if (anyNA(sol$d)) {
-    return(.Machine$double.xmax)
-  }
+  pso_loss(MODEL_SPECS$GDA, parameter, env, eval)
+}
 
-  if (env$n_sigs > 1) {
-    params <- matrix(parameter[-1], nrow = 3L)
-    insilico_signals <- lapply(1:ncol(env$signal), function(x) {
-      ps <- params[, x]
-      ps[[1]] + ps[[2]] * sol$hd + ps[[3]] * sol$d
-    })
-  } else {
-    insilico_signals <- list(
-      parameter[[2]] + parameter[[3]] * sol$hd + parameter[[4]] * sol$d
-    )
-  }
-
-  if (eval) {
-    insilico_signals <- Reduce(cbind, insilico_signals)
-    return(data.frame(insilico_signals, d = sol$d, hd = sol$hd))
-  }
-  return(mean(
-    Map(env$error_calc_fct, insilico_signals, as.list(env$signal)) |> unlist(),
-    na.rm = TRUE
-  ))
+pso_loss_fct <- function(case) {
+  force(case)
+  function(parameter, env, eval = FALSE) pso_loss(model_spec(case), parameter, env, eval)
 }

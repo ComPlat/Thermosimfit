@@ -65,17 +65,13 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
                            npop = 40L, ngen = 1000L, seed = NULL,
                            error_calc_fct = "Rel. Error", showProgress = TRUE) {
   validation <- tryCatch(expr = {
-    if (!is.character(case)) {
-      stop("case has to be of type character")
+    check_case(case)
+    n_min <- n_fit_params(model_spec(case))
+    if (!is.numeric(lowerBounds) || length(lowerBounds) < n_min) {
+      stop(sprintf("lowerBounds has to be a numeric vector with at least %d entries", n_min))
     }
-    if (!(case %in% c("dba_dye_const", "dba_host_const", "ida", "gda"))) {
-      stop("case is neither dba_dye_const, dba_host_const, ida or gda")
-    }
-    if (!is.numeric(lowerBounds) || length(lowerBounds) < 4) {
-      stop("lowerBounds has to be a numeric vector with at least 4 entries")
-    }
-    if (!is.numeric(upperBounds) || length(upperBounds) < 4) {
-      stop("upperBounds has to be a numeric vector with at least 4 entries")
+    if (!is.numeric(upperBounds) || length(upperBounds) < n_min) {
+      stop(sprintf("upperBounds has to be a numeric vector with at least %d entries", n_min))
     }
     if (any(upperBounds < lowerBounds)) {
       stop("lowerBounds < upperBounds not fulfilled")
@@ -86,6 +82,7 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
     if (!is.numeric(additionalParameters)) {
       stop("additionalParameters have to be of type numeric")
     }
+    check_n_additional_parameters(case, additionalParameters)
     if (!is.numeric(nBoot) && !is.integer(nBoot)) {
       stop("nBoot has to be of type numeric or integer")
     }
@@ -121,7 +118,7 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
   spec <- pso_a2a_spec(case)
   loss_a2a <- spec$loss_fct
   lossFct <- pso_loss_fct(case)
-  env <- vapro_build_env(case, df, additionalParameters, error_fct)
+  env <- build_loss_env(case, df, additionalParameters, error_fct)
   runAsShiny <- new.env()
   runAsShiny$insilico <- NULL
 
@@ -150,8 +147,10 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
     return(ErrorClass$new("sigma has to be of length 1 or equal to the number of signals"))
   }
 
-  bindingParameterDraws <- rep(NA_real_, nBoot)
-  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = 3 * numberOfSignals)
+  model <- model_spec(case)
+  ka <- seq_along(model$ka)
+  bindingParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = length(ka))
+  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = length(model$signal) * numberOfSignals)
   failureCount <- 0L
 
   progressBar <- if (showProgress) {
@@ -182,8 +181,8 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
     replicateFailed <- is.null(replicateFit) || inherits(replicateFit, "ErrorClass")
     if (!replicateFailed) {
       paramVec <- replicateFit[[2]]
-      bindingParameterDraws[replicate] <- paramVec[1]
-      linearParameterDraws[replicate, ] <- paramVec[-1]
+      bindingParameterDraws[replicate, ] <- paramVec[ka]
+      linearParameterDraws[replicate, ] <- paramVec[-ka]
     } else {
       failureCount <- failureCount + 1L
     }
@@ -195,39 +194,17 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
     close(progressBar)
   }
 
-  successfulReplicates <- !is.na(bindingParameterDraws)
-  bindingParameterDraws <- bindingParameterDraws[successfulReplicates]
-  linearParameterDraws <- linearParameterDraws[successfulReplicates, , drop = FALSE]
-
-  linearParameterNames <- as.vector(vapply(seq_len(numberOfSignals), function(signalIndex) {
-    paste0(c("I0", "Ihd", "Id"), "_sig", signalIndex)
-  }, character(3L)))
-  colnames(linearParameterDraws) <- linearParameterNames
-
-  bindingParameterName <- if (case %in% c("dba_host_const", "dba_dye_const")) {
-    "Ka(HD) [1/M]"
-  } else {
-    "Ka(HG) [1/M]"
-  }
-  percentiles <- function(x) stats::quantile(x, c(0.025, 0.5, 0.975), na.rm = TRUE)
-  summaryDf <- data.frame(
-    param = c(bindingParameterName, linearParameterNames),
-    mean = c(mean(bindingParameterDraws), colMeans(linearParameterDraws)),
-    sd = c(stats::sd(bindingParameterDraws), apply(linearParameterDraws, 2, stats::sd)),
-    q025 = c(percentiles(bindingParameterDraws)[1], apply(linearParameterDraws, 2, function(x) percentiles(x)[1])),
-    q500 = c(percentiles(bindingParameterDraws)[2], apply(linearParameterDraws, 2, function(x) percentiles(x)[2])),
-    q975 = c(percentiles(bindingParameterDraws)[3], apply(linearParameterDraws, 2, function(x) percentiles(x)[3])),
-    row.names = NULL
+  successfulReplicates <- !is.na(bindingParameterDraws[, 1])
+  tables <- bootstrap_tables(case, numberOfSignals,
+    bindingParameterDraws[successfulReplicates, , drop = FALSE],
+    linearParameterDraws[successfulReplicates, , drop = FALSE]
   )
 
-  draws <- data.frame(bindingParameterDraws, linearParameterDraws)
-  names(draws)[1] <- bindingParameterName
-
   list(
-    draws = draws,
-    summary = summaryDf,
+    draws = tables$draws,
+    summary = tables$summary,
     sigma = stats::setNames(sigma, paste0("sig", seq_len(numberOfSignals))),
-    n_success = length(bindingParameterDraws),
+    n_success = sum(successfulReplicates),
     n_fail = failureCount,
     seed = seed,
     point_estimate = pointEstimate

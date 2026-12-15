@@ -62,12 +62,7 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
                                  engine = c("r", "ast2ast")) {
   engine <- match.arg(engine)
   validation <- tryCatch(expr = {
-    if (!is.character(case)) {
-      stop("case has to be of type character")
-    }
-    if (!(case %in% c("dba_dye_const", "dba_host_const", "ida", "gda"))) {
-      stop("case is neither dba_dye_const, dba_host_const, ida or gda")
-    }
+    check_case(case)
     if (!is.numeric(lowerBounds) || length(lowerBounds) != 1) {
       stop("lowerBounds has to be a numeric vector of length 1")
     }
@@ -86,12 +81,7 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
     if (!is.numeric(additionalParameters)) {
       stop("additionalParameters have to be of type numeric")
     }
-    if (case %in% c("dba_host_const", "dba_dye_const") && length(additionalParameters) != 1) {
-      stop("additionalParameters have to be of length 1")
-    }
-    if (case %in% c("ida", "gda") && length(additionalParameters) != 3) {
-      stop("additionalParameters have to be of length 3")
-    }
+    check_n_additional_parameters(case, additionalParameters)
     if (!is.numeric(nBoot) && !is.integer(nBoot)) {
       stop("nBoot has to be of type numeric or integer")
     }
@@ -132,7 +122,7 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
   numberOfSignals <- ncol(df) - 1
 
   lossFct <- vapro_loss_fct(case)
-  originalEnv <- vapro_build_env(case, df, additionalParameters, error_fct)
+  originalEnv <- build_loss_env(case, df, additionalParameters, error_fct)
 
   pointEstimate <- vapro_grid_search(lossFct, originalEnv, lowerBounds, upperBounds, nGrid)
   fittedSignals <- as.matrix(pointEstimate$ev[[1]][, seq_len(numberOfSignals), drop = FALSE])
@@ -149,7 +139,7 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
 
   numberOfObservations <- nrow(originalEnv$signal)
   bindingParameterDraws <- rep(NA_real_, nBoot)
-  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = 3 * numberOfSignals)
+  linearParameterDraws <- matrix(NA_real_, nrow = nBoot, ncol = length(model_spec(case)$signal) * numberOfSignals)
   lossDraws <- rep(NA_real_, nBoot)
   failureCount <- 0L
 
@@ -193,39 +183,17 @@ opti_vapro_bootstrap <- function(case, lowerBounds, upperBounds,
   }
 
   successfulReplicates <- !is.na(bindingParameterDraws)
-  bindingParameterDraws <- bindingParameterDraws[successfulReplicates]
-  linearParameterDraws <- linearParameterDraws[successfulReplicates, , drop = FALSE]
-  lossDraws <- lossDraws[successfulReplicates]
-
-  linearParameterNames <- as.vector(vapply(seq_len(numberOfSignals), function(signalIndex) {
-    paste0(c("I0", "Ihd", "Id"), "_sig", signalIndex)
-  }, character(3L)))
-  colnames(linearParameterDraws) <- linearParameterNames
-
-  bindingParameterName <- if (case %in% c("dba_host_const", "dba_dye_const")) {
-    "Ka(HD) [1/M]"
-  } else {
-    "Ka(HG) [1/M]"
-  }
-  percentiles <- function(x) stats::quantile(x, c(0.025, 0.5, 0.975), na.rm = TRUE)
-  summaryDf <- data.frame(
-    param = c(bindingParameterName, linearParameterNames),
-    mean = c(mean(bindingParameterDraws), colMeans(linearParameterDraws)),
-    sd = c(stats::sd(bindingParameterDraws), apply(linearParameterDraws, 2, stats::sd)),
-    q025 = c(percentiles(bindingParameterDraws)[1], apply(linearParameterDraws, 2, function(x) percentiles(x)[1])),
-    q500 = c(percentiles(bindingParameterDraws)[2], apply(linearParameterDraws, 2, function(x) percentiles(x)[2])),
-    q975 = c(percentiles(bindingParameterDraws)[3], apply(linearParameterDraws, 2, function(x) percentiles(x)[3])),
-    row.names = NULL
+  tables <- bootstrap_tables(case, numberOfSignals,
+    matrix(bindingParameterDraws[successfulReplicates], ncol = 1L),
+    linearParameterDraws[successfulReplicates, , drop = FALSE],
+    lossDraws[successfulReplicates]
   )
 
-  draws <- data.frame(bindingParameterDraws, linearParameterDraws, loss = lossDraws)
-  names(draws)[1] <- bindingParameterName
-
   list(
-    draws = draws,
-    summary = summaryDf,
+    draws = tables$draws,
+    summary = tables$summary,
     sigma = stats::setNames(sigma, paste0("sig", seq_len(numberOfSignals))),
-    n_success = length(bindingParameterDraws),
+    n_success = sum(successfulReplicates),
     n_fail = failureCount,
     seed = seed
   )
