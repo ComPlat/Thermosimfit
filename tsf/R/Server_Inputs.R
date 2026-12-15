@@ -3,6 +3,7 @@
 # check and read them.
 server_inputs <- function(input, output, session, ctx) {
   id <- ctx$id
+  spec <- ctx$spec
 
   # Render parameter boundaries
   # ===============================================================================
@@ -10,11 +11,7 @@ server_inputs <- function(input, output, session, ctx) {
   parameter_state <- reactiveValues(idx = 1L, Is = list(), confirmed = list(), Is_old = list())
 
   build_i_inputs <- function() {
-    list(
-      lb_I0  = input$I0_lb,  ub_I0  = input$I0_ub,
-      lb_IHD = input$IHD_lb, ub_IHD = input$IHD_ub,
-      lb_ID  = input$ID_lb,  ub_ID  = input$ID_ub
-    )
+    sapply(names(default_signal_bounds(spec)), function(name) input[[name]], simplify = FALSE)
   }
 
   output$Confirmed_I <- renderUI({
@@ -41,18 +38,9 @@ server_inputs <- function(input, output, session, ctx) {
   })
 
   output$BOUNDS_I <- renderUI({
-    lb_I0 <- 0; ub_I0 <- 10^8;
-    lb_IHD <- 0; ub_IHD <- 10^8;
-    lb_ID <- 0; ub_ID <- 10^8;
-
+    bounds <- default_signal_bounds(spec)
     if (length(parameter_state$Is) >= parameter_state$idx) {
-      Is <- parameter_state$Is[[parameter_state$idx]]
-      lb_I0 <- Is[["lb_I0"]]
-      ub_I0 <- Is[["ub_I0"]]
-      lb_IHD <- Is[["lb_IHD"]]
-      ub_IHD <- Is[["ub_IHD"]]
-      lb_ID <- Is[["lb_ID"]]
-      ub_ID <- Is[["ub_ID"]]
+      bounds <- parameter_state$Is[[parameter_state$idx]]
     }
 
     div(
@@ -62,20 +50,7 @@ server_inputs <- function(input, output, session, ctx) {
           span(sprintf("I parameters — signal %s", parameter_state$idx), class = "fw-semibold"),
           uiOutput(NS(id, "Confirmed_I"), inline = TRUE)
         ),
-        textInput(NS(id, "I0_lb"), "I(0) value lower boundary", value = lb_I0) |> tagAppendAttributes(title = "Lower bound for I(0). Use 0 if unknown."),
-        textInput(NS(id, "I0_ub"), "I(0) value upper boundary", value = ub_I0) |> tagAppendAttributes(title = "Upper bound for I(0). Use 10^8 if unknown."),
-        textInput(NS(id, "IHD_lb"),
-          label = tagList(
-            "I(HD) value lower boundary [1/M]",
-            actionButton(NS(id, "AdviceUBIHD"), NULL,
-              icon = icon("circle-question"),
-              class = "btn-link btn-sm p-0 ms-1"
-            )
-          ), value = lb_IHD
-        ) |> tagAppendAttributes(title = "Lower bound for I(HD). Use 0 if unknown."),
-        textInput(NS(id, "IHD_ub"), "I(HD) value upper boundary [1/M]", value = ub_IHD) |> tagAppendAttributes(title = "Upper bound for I(HD). Use 10^8 if unknown."),
-        textInput(NS(id, "ID_lb"), "I(D) value lower boundary [1/M]", value = lb_ID) |> tagAppendAttributes(title = "Lower bound for I(D). Use 0 if unknown."),
-        textInput(NS(id, "ID_ub"), "I(D) value upper boundary [1/M]", value = ub_ID) |> tagAppendAttributes(title = "Upper bound for I(D). Use 10^8 if unknown."),
+        signal_bound_inputs(id, spec, bounds),
         actionButton(
           inputId = NS(id, "Confirm"),
           label = "Confirm boundaries",
@@ -137,61 +112,68 @@ server_inputs <- function(input, output, session, ctx) {
     ))
   })
 
-  observeEvent(input$AdviceUBIHD, {
-    showModal(modalDialog(
-      title = "Help",
-      HTML("Set upper boundary to IHD * conc ≈ Signal"),
-      easyClose = TRUE,
-      footer = NULL
-    ))
+  lapply(Filter(has_bound_advice, spec$signal), function(signal) {
+    observeEvent(input[[paste0("AdviceUB", signal)]], {
+      showModal(modalDialog(
+        title = "Help",
+        HTML(sprintf("Set upper boundary to %s * conc ≈ Signal", signal)),
+        easyClose = TRUE,
+        footer = NULL
+      ))
+    })
   })
 
   # Check and read the inputs
   # ===============================================================================
-  model_spec <- MODEL_UI_SPECS[[id]]
-
   check_constants <- function() {
     labels <- c(H0 = "the Host", D0 = "the Dye", G0 = "the Guest", kHD = "KaHD")
-    for (name in names(model_spec$consts)) {
+    for (name in names(spec$consts)) {
       rwn(input[[name]] != "", paste("Please enter a value for", labels[[name]]))
     }
   }
 
   check_ka_bounds <- function() {
-    ka_name <- sub("^k", "Ka", model_spec$ka)
-    rwn(input[[paste0(model_spec$ka, "_lb")]] != "",
-      paste("Please enter a value for the lower boundary of", ka_name))
-    rwn(input[[paste0(model_spec$ka, "_ub")]] != "",
-      paste("Please enter a value for the upper boundary of", ka_name))
+    for (ka in spec$ka) {
+      ka_name <- sub("^k", "Ka", ka)
+      rwn(input[[paste0(ka, "_lb")]] != "",
+        paste("Please enter a value for the lower boundary of", ka_name))
+      rwn(input[[paste0(ka, "_ub")]] != "",
+        paste("Please enter a value for the upper boundary of", ka_name))
+    }
   }
 
   create_additional_parameters <- function() {
     convert_all_to_num(
       "Additional Parameters",
-      unlist(lapply(names(model_spec$consts), function(name) input[[name]]))
+      unlist(lapply(names(spec$consts), function(name) input[[name]]))
     )
   }
 
+  # bound: "lb" or "ub"
+  read_ka_bounds <- function(bound) {
+    unlist(lapply(spec$ka, function(ka) input[[paste0(ka, "_", bound)]]))
+  }
+
   create_ka_lb <- function() {
-    convert_all_to_num("lower boundary", input[[paste0(model_spec$ka, "_lb")]])
+    convert_all_to_num("lower boundary", read_ka_bounds("lb"))
   }
 
   create_ka_ub <- function() {
-    convert_all_to_num("upper boundary", input[[paste0(model_spec$ka, "_ub")]])
+    convert_all_to_num("upper boundary", read_ka_bounds("ub"))
   }
 
   check_signal_bounds <- function() {
     Is <- parameter_state$Is
     rwn(length(Is) == ctx$nsigs(), "The I parameter boundaries are not defined for all signals")
-    lapply(Is, function(I) {
-      rwn(!is.null(I), "Not all I parameter boundaries are set")
-      rwn(I$lb_I0 != "", sprintf("Please set the lower bound for I0 for signal Nr.%s", parent.frame()$i[]))
-      rwn(I$ub_I0 != "", sprintf("Please set the upper bound for I0 for signal Nr.%s", parent.frame()$i[]))
-      rwn(I$lb_IHD != "", sprintf("Please set the lower bound for IHD for signal Nr.%s", parent.frame()$i[]))
-      rwn(I$ub_IHD != "", sprintf("Please set the upper bound for IHD for signal Nr.%s", parent.frame()$i[]))
-      rwn(I$lb_ID != "", sprintf("Please set the lower bound for ID for signal Nr.%s", parent.frame()$i[]))
-      rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
-    })
+    for (i in seq_along(Is)) {
+      rwn(!is.null(Is[[i]]), "Not all I parameter boundaries are set")
+      for (signal in spec$signal) {
+        rwn(Is[[i]][[paste0(signal, "_lb")]] != "",
+          sprintf("Please set the lower bound for %s for signal Nr.%s", signal, i))
+        rwn(Is[[i]][[paste0(signal, "_ub")]] != "",
+          sprintf("Please set the upper bound for %s for signal Nr.%s", signal, i))
+      }
+    }
   }
 
   check_inputs <- function() {
@@ -211,42 +193,24 @@ server_inputs <- function(input, output, session, ctx) {
     check_ka_bounds()
   }
 
+  read_signal_bounds <- function(bound) {
+    Is <- parameter_state$Is
+    unlist(lapply(seq_along(Is), function(sig) {
+      values <- unlist(Is[[sig]][paste0(spec$signal, "_", bound)])
+      names(values) <- paste0(
+        if (length(Is) > 1) paste0("Sig. Nr.", sig, " "),
+        signal_label(spec$signal), signal_unit(spec$signal)
+      )
+      values
+    }))
+  }
+
   create_lb <- function() {
-    is <- parameter_state$Is
-    par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
-    if (length(is) == 1) {
-      i_lbs <- is[[1]][c(1, 3, 5)]
-      names(i_lbs) <- par_names
-    } else {
-      i_lbs <- lapply(seq_along(is), function(sig) {
-        lbs <- unlist(is[[sig]])[c(1, 3, 5)]
-        names(lbs) <- paste0("Sig. Nr.", sig, " ", par_names)
-        lbs
-      }) |> unlist()
-    }
-    convert_all_to_num(
-      "lower boundaries",
-      input[[paste0(model_spec$ka, "_lb")]], i_lbs
-    )
+    convert_all_to_num("lower boundaries", read_ka_bounds("lb"), read_signal_bounds("lb"))
   }
 
   create_ub <- function() {
-    is <- parameter_state$Is
-    par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
-    if (length(is) == 1) {
-      i_ubs <- is[[1]][c(2, 4, 6)]
-      names(i_ubs) <- par_names
-    } else {
-      i_ubs <- lapply(seq_along(is), function(sig) {
-        ubs <- unlist(is[[sig]])[c(2, 4, 6)]
-        names(ubs) <- paste0("Sig. Nr.", sig, " ", par_names)
-        ubs
-      }) |> unlist()
-    }
-    convert_all_to_num(
-      "upper boundaries",
-      input[[paste0(model_spec$ka, "_ub")]], i_ubs
-    )
+    convert_all_to_num("upper boundaries", read_ka_bounds("ub"), read_signal_bounds("ub"))
   }
 
   # VAPRO only searches the nonlinear binding constant (Ka/Kg); I0/IHD/ID

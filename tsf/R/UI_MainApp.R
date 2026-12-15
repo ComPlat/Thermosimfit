@@ -85,7 +85,7 @@ app_toolbar <- function() {
 }
 
 app_ui <- function() {
-  models <- names(MODEL_UI_SPECS)
+  models <- names(MODEL_SPECS)
   bslib::page_sidebar(
     theme = tsf_theme(),
     title = app_toolbar(),

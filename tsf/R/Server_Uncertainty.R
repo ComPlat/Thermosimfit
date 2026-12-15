@@ -77,7 +77,7 @@ server_pso_uncertainty <- function(input, output, session, ctx) {
           )
         },
         args = list(
-          case = ctx$get_Model(), lb = settings$lb, ub = settings$ub, df = ctx$df(),
+          case = ctx$spec$case, lb = settings$lb, ub = settings$ub, df = ctx$df(),
           ap = settings$ap, nBoot = nBoot, npop = fit@npop, ngen = fit@ngen,
           seed = seed, ecf = settings$ecf
         )
@@ -255,7 +255,7 @@ server_vapro_uncertainty <- function(input, output, session, ctx) {
         )
       },
       args = list(
-        case = ctx$get_Model(), lb = settings$lb, ub = settings$ub, df = ctx$df(),
+        case = ctx$spec$case, lb = settings$lb, ub = settings$ub, df = ctx$df(),
         ap = settings$ap, nBoot = nBoot, nGrid = fit@n_grid
       )
     ), silent = TRUE)

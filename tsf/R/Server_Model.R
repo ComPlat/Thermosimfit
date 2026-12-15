@@ -25,37 +25,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     state$results <- results
   }
 
-  get_Model <- function() {
-    if (id == "HG") {
-      return("dba_host_const")
-    } else if (id == "DBA") {
-      return("dba_dye_const")
-    } else if (id == "IDA") {
-      return("ida")
-    } else if (id == "GDA") {
-      return("gda")
-    }
-  }
-
-  get_Model_capital <- function() {
-    if (id == "HG") {
-      return("DBA (Host constant")
-    } else if (id == "DBA") {
-      return("DBA (Dye constant)")
-    } else if (id == "IDA") {
-      return("IDA")
-    } else if (id == "GDA") {
-      return("GDA")
-    }
-  }
-
-  get_K_param <- function() {
-    if (id == "HG" || id == "DBA") {
-      return("K<sub>a</sub>(HD) [M]")
-    } else if (id == "IDA" || id == "GDA") {
-      return("K<sub>a</sub>(HG) [M]")
-    }
-  }
+  spec <- MODEL_SPECS[[id]]
 
   moduleServer(id, function(input, output, session) {
 
@@ -108,6 +78,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # ===============================================================================
     ctx <- list(
       id = id,
+      spec = spec,
       task = task,
       progress_file = progress_file,
       # polling interval of the observers which wait for the background task
@@ -120,10 +91,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       has_res = has_res,
       set_res = set_res,
       clear_res = clear_res,
-      confirm_run = confirm_run,
-      get_Model = get_Model,
-      get_Model_capital = get_Model_capital,
-      get_K_param = get_K_param
+      confirm_run = confirm_run
     )
 
     inputs <- server_inputs(input, output, session, ctx)
@@ -171,7 +139,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     lapply(SAVE_BUTTON_IDS, function(button) {
       observeEvent(input[[paste0(button, "_eln")]], {
-        eln_send_result(session, id, get_Model_capital(), collect_eln_results())
+        eln_send_result(session, id, spec$export_name, collect_eln_results())
       })
     })
 

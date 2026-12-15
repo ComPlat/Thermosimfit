@@ -112,7 +112,7 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
         tsf:::run_batch_sequential_pso(case, lb, ub, dfs, ap, seeds, npop, ngen, topo, ecf, et, messages)
       },
       args = list(
-        case = ctx$get_Model(), lb = lb, ub = ub, dfs = dfs, ap = additionalParameters,
+        case = ctx$spec$case, lb = lb, ub = ub, dfs = dfs, ap = additionalParameters,
         seeds = seeds, npop = npop, ngen = ngen, topo = topo, ecf = ecf, et = et,
         messages = messages, progress_file = ctx$progress_file
       )
@@ -199,7 +199,7 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
     }
     values <- seperate_batch_results(Filter(Negate(is.null), raw))
     e <- try({
-      state_plots <- plotStatesBatch(values, ctx$get_Model())
+      state_plots <- plotStatesBatch(values, ctx$spec$case)
       i_param_plots <- plotIParamsBatch(values, num_rep_batch())
       ka_plots <- plotKaBatch(values, num_rep_batch())
       metrices_plots <- plotMetricesBatch(values, num_rep_batch())
@@ -283,7 +283,7 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
       "result.xlsx"
     },
     content = function(file) {
-      download_batch_file(ctx$get_Model_capital(), file, batch_result())
+      download_batch_file(ctx$spec$export_name, file, batch_result())
     }
   )
 
@@ -363,7 +363,7 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
         results
       },
       args = list(
-        case = ctx$get_Model(), lb = lb, ub = ub, dfs = dfs,
+        case = ctx$spec$case, lb = lb, ub = ub, dfs = dfs,
         ap = additionalParameters, nGrid = nGrid,
         progress_file = ctx$progress_file
       )
@@ -481,7 +481,7 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
     res <- vapro_batch_results()[[vapro_batch_dataset_idx()]]
     req(!is.null(res))
     params <- res$parameter
-    names(params)[1] <- ctx$get_K_param()
+    names(params)[seq_along(ctx$spec$ka)] <- ka_column_names(ctx$spec)
     datatable(params, escape = FALSE, caption = "VAPRO parameter estimates") |>
       formatSignif(columns = 1:ncol(params), digits = 3)
   })

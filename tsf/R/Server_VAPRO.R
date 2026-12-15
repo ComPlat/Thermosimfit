@@ -33,7 +33,7 @@ server_vapro <- function(input, output, session, ctx, inputs) {
         tsf::opti_vapro(case, lb, ub, df, ap, nGrid)
       },
       args = list(
-        case = ctx$get_Model(), lb = lb, ub = ub, df = ctx$df(),
+        case = ctx$spec$case, lb = lb, ub = ub, df = ctx$df(),
         ap = additionalParameters, nGrid = nGrid
       )
     ), silent = TRUE)
@@ -102,7 +102,7 @@ server_vapro <- function(input, output, session, ctx, inputs) {
   output$params_vapro <- renderDT({
     correct_results_vapro()
     res <- ctx$get_res("vapro_optimize")@parameter
-    names(res)[1] <- ctx$get_K_param()
+    names(res)[seq_along(ctx$spec$ka)] <- ka_column_names(ctx$spec)
     datatable(res, escape = FALSE) |>
       formatSignif(columns = 1:ncol(res), digits = 3)
   })
@@ -162,9 +162,9 @@ server_vapro <- function(input, output, session, ctx, inputs) {
       correct_results_vapro()
       result_val <- ctx$get_res("vapro_optimize")
       if (input$file_type_vapro == "xlsx") {
-        download_file_vapro(ctx$get_Model_capital(), file, result_val)
+        download_file_vapro(ctx$spec$export_name, file, result_val)
       } else {
-        download_csv_vapro(ctx$get_Model_capital(), file, result_val)
+        download_csv_vapro(ctx$spec$export_name, file, result_val)
       }
     }
   )

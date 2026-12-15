@@ -1,29 +1,3 @@
-conc_label <- function(what) paste0(what, " conc. [M]")
-ka_hd_label <- HTML("K<sub>a</sub>(HD) [1/M]")
-
-MODEL_UI_SPECS <- list(
-  HG = list(
-    title = "DBA (const. host)",
-    consts = list(H0 = conc_label("Host")),
-    ka = "kHD"
-  ),
-  DBA = list(
-    title = "DBA (const. dye)",
-    consts = list(D0 = conc_label("Dye")),
-    ka = "kHD"
-  ),
-  GDA = list(
-    title = "GDA",
-    consts = list(H0 = conc_label("Host"), G0 = conc_label("Guest"), kHD = ka_hd_label),
-    ka = "kHG"
-  ),
-  IDA = list(
-    title = "IDA",
-    consts = list(H0 = conc_label("Host"), D0 = conc_label("Dye"), kHD = ka_hd_label),
-    ka = "kHG"
-  )
-)
-
 ERROR_FCTS <- c("rel. Error" = "rel. Error", "RMSE" = "RMSE", "SSE" = "SSE", "Huber" = "Huber")
 
 OUTPUT_HANDLERS <- c(
@@ -73,19 +47,52 @@ const_inputs <- function(id, spec) {
   tagList(unname(inputs))
 }
 
-ka_label <- function(spec, bound) {
-  HTML(sprintf(
-    "K<sub>a</sub>(%s) value %s boundary [1/M]",
-    substr(spec$ka, 2, 3), bound
-  ))
+ka_label <- function(ka, bound) {
+  HTML(sprintf("%s value %s boundary [1/M]", ka_html(ka), bound))
 }
 
 ka_bound_inputs <- function(id, spec) {
-  tagList(
-    textInput(NS(id, paste0(spec$ka, "_lb")), ka_label(spec, "lower"), value = 10, width = "100%"),
-    textInput(NS(id, paste0(spec$ka, "_ub")), ka_label(spec, "upper"), value = 1e08, width = "100%")
-  )
+  tagList(lapply(spec$ka, function(ka) {
+    tagList(
+      textInput(NS(id, paste0(ka, "_lb")), ka_label(ka, "lower"), value = 10, width = "100%"),
+      textInput(NS(id, paste0(ka, "_ub")), ka_label(ka, "upper"), value = 1e08, width = "100%")
+    )
+  }))
 }
+
+# Named like the inputs: I0_lb, I0_ub, ...
+default_signal_bounds <- function(spec) {
+  names <- paste0(rep(spec$signal, each = 2), c("_lb", "_ub"))
+  setNames(rep(list(0, 10^8), length(spec$signal)), names)
+}
+
+signal_bound_inputs <- function(id, spec, bounds) {
+  tagList(lapply(spec$signal, function(signal) {
+    label <- signal_label(signal)
+    lower_label <- paste0(label, " value lower boundary", signal_unit(signal))
+    if (has_bound_advice(signal)) {
+      lower_label <- tagList(
+        lower_label,
+        actionButton(NS(id, paste0("AdviceUB", signal)), NULL,
+          icon = icon("circle-question"),
+          class = "btn-link btn-sm p-0 ms-1"
+        )
+      )
+    }
+    tagList(
+      textInput(NS(id, paste0(signal, "_lb")), lower_label, value = bounds[[paste0(signal, "_lb")]]) |>
+        tagAppendAttributes(title = sprintf("Lower bound for %s. Use 0 if unknown.", label)),
+      textInput(NS(id, paste0(signal, "_ub")),
+        paste0(label, " value upper boundary", signal_unit(signal)),
+        value = bounds[[paste0(signal, "_ub")]]
+      ) |>
+        tagAppendAttributes(title = sprintf("Upper bound for %s. Use 10^8 if unknown.", label))
+    )
+  }))
+}
+
+# The signal parameters of the complexes have a help button
+has_bound_advice <- function(signal) startsWith(signal, "IH")
 
 # The task input of the selected scope and method, see task_input()
 IS_OPTIMIZE_TASK <- "input[input.Scope + '_' + input.Method + '_task'] == 'optimize'"
@@ -217,7 +224,7 @@ sensitivity_sidebar <- function(id, suffix) {
 }
 
 modelSidebarUI <- function(id) {
-  spec <- MODEL_UI_SPECS[[id]]
+  spec <- MODEL_SPECS[[id]]
   ns <- NS(id)
   conditionalPanel(
     condition = sprintf("input.Sidebar == '%s'", id),
@@ -418,7 +425,7 @@ task_navset <- function(id, scope, method, panels) {
 }
 
 modelMainUI <- function(id) {
-  spec <- MODEL_UI_SPECS[[id]]
+  spec <- MODEL_SPECS[[id]]
   bslib::nav_panel(
     spec$title,
     value = id,

@@ -47,7 +47,7 @@ server_pso <- function(input, output, session, ctx, inputs) {
         tsf::opti(case, lb, ub, df, ap, seed, npop, ngen, topo, et, ecf)
       },
       args = list(
-        case = ctx$get_Model(), lb = lb, ub = ub, df = ctx$df(),
+        case = ctx$spec$case, lb = lb, ub = ub, df = ctx$df(),
         ap = additionalParameters, seed = seed, npop = npop,
         ngen = ngen, topo = topo, et = et, ecf = ecf,
         progress_file = ctx$progress_file
@@ -115,7 +115,7 @@ server_pso <- function(input, output, session, ctx, inputs) {
     seek(con, last_progress_pos())
     raw_new <- readChar(con, info$size - last_progress_pos(), useBytes = TRUE)
     last_progress_pos(info$size)
-    m <- print_status(raw_new, ctx$get_Model())
+    m <- print_status(raw_new)
     req(is.character(m))
     req(length(m) > 0)
     m <- Reduce(function(a, b) paste0(a, "\n", b), m)
@@ -149,7 +149,7 @@ server_pso <- function(input, output, session, ctx, inputs) {
   output$params <- renderDT({
     correct_results()
     res <- ctx$get_res("pso_optimize")@parameter
-    names(res)[1] <- ctx$get_K_param()
+    names(res)[seq_along(ctx$spec$ka)] <- ka_column_names(ctx$spec)
     exportTestValues(
       df_params = res
     )
@@ -215,9 +215,9 @@ server_pso <- function(input, output, session, ctx, inputs) {
       correct_results()
       result_val <- ctx$get_res("pso_optimize")
       if (input$file_type == "xlsx") {
-        download_file(ctx$get_Model_capital(), file, result_val)
+        download_file(ctx$spec$export_name, file, result_val)
       } else {
-        download_csv(ctx$get_Model_capital(), file, result_val)
+        download_csv(ctx$spec$export_name, file, result_val)
       }
     }
   )

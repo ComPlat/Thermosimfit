@@ -48,7 +48,7 @@ server_sensitivity <- function(input, output, session, ctx, suffix, slot, source
         tsf::sensitivity(case, optim_params, df, ap, sense_bounds, error_calc_fct = error_calc_fct)
       },
       args = list(
-        case = ctx$get_Model(), optim_params = optim_params, df = ctx$df(),
+        case = ctx$spec$case, optim_params = optim_params, df = ctx$df(),
         ap = settings$ap, sense_bounds = sense_bounds,
         error_calc_fct = settings$ecf, progress_file = ctx$progress_file
       )

@@ -47,7 +47,7 @@ extract_iter <- function(s) { # TODO: still needed?
 # print intermediate results
 # ========================================================================================
 
-print_status <- function(stdcout, model) {
+print_status <- function(stdcout) {
   temp <- strsplit(stdcout, "\n")[[1]]
   if (length(temp) >= 4) {
     temp <- lapply(temp, function(x) {
@@ -59,23 +59,6 @@ print_status <- function(stdcout, model) {
       temp <- c(temp[[1]], temp[[2]], c(temp[[3]]), c(temp[[4]]))
     } else {
       temp <- c(temp[[2]], c(temp[[3]]), c(temp[[4]]))
-    }
-    if (length(temp) == 6) {
-      if (model == "ida" || model == "gda") {
-        names(temp) <- c("Generation", "Ka(HG)", "I(0)", "I(HD)", "I(D)", "Error")
-      } else if (model == "dba_host_const" || model == "dba_dye_const") {
-        names(temp) <- c("Generation", "Ka(HD)", "I(0)", "I(HD)", "I(D)", "Error")
-      }
-      temp <- paste(paste0(names(temp), " = ", temp), collapse = "; ")
-    }
-    if (length(temp) == 7) {
-      if (model == "ida" || model == "gda") {
-        names(temp) <- c("", "Generation", "Ka(HG)", "I(0)", "I(HD)", "I(D)", "Error")
-      } else if (model == "dba_host_const" || model == "dba_dye_const") {
-        names(temp) <- c("", "Generation", "Ka(HD)", "I(0)", "I(HD)", "I(D)", "Error")
-      }
-      temp <- ifelse(names(temp) != "", paste0(names(temp), " = ", temp), temp)
-      temp <- paste(temp, collapse = "; ")
     }
     return(temp)
   } else {

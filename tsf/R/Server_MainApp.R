@@ -4,7 +4,7 @@ create_state <- function() {
   reactiveValues(
     nclicks = 0,
     data = NULL,
-    results = sapply(names(MODEL_UI_SPECS), function(id) new("ModelResults"), simplify = FALSE)
+    results = sapply(names(MODEL_SPECS),function(id) new("ModelResults"), simplify = FALSE)
   )
 }
 
@@ -115,7 +115,7 @@ server <- function(input, output, session) {
     affected <- lapply(state$results, filled_slots, slots)
     labels <- unlist(lapply(names(affected), function(id) {
       if (length(affected[[id]]) == 0) return(NULL)
-      paste0(MODEL_UI_SPECS[[id]]$title, ": ", RESULT_LABELS[affected[[id]]])
+      paste0(MODEL_SPECS[[id]]$title, ": ", RESULT_LABELS[affected[[id]]])
     }))
     if (length(labels) == 0) {
       change()
@@ -208,7 +208,7 @@ server <- function(input, output, session) {
     bslib::nav_select("Sidebar", res$model, session = session)
   })
 
-  models <- lapply(names(MODEL_UI_SPECS), function(id) {
+  models <- lapply(names(MODEL_SPECS),function(id) {
     server_opti_sensi_batch(id, state, task, progress_file)
   })
 }
