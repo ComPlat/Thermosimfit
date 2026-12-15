@@ -9,6 +9,20 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     if (missing(value)) return(state$nclicks)
     state$nclicks <- value
   }
+  get_res <- function(name) slot(state$results[[id]], name)
+  has_res <- function(name) !is.null(get_res(name))
+  # isolate: the writing observers must not depend on state$results,
+  # otherwise every new result of any model would re-run them
+  set_res <- function(name, value) {
+    results <- isolate(state$results)
+    results[[id]] <- set_result(results[[id]], name, value)
+    state$results <- results
+  }
+  clear_res <- function(slots) {
+    results <- isolate(state$results)
+    results[[id]] <- clear_slots(results[[id]], slots)
+    state$results <- results
+  }
   moduleServer(id, function(input, output, session) {
 
     # Render parameter boundaries
@@ -176,8 +190,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # ===============================================================================
     invalid_time <- reactiveVal(1100)
    
-    opti_result_created <- reactiveVal(FALSE)
-    opti_result <- reactiveVal()
+    # TRUE once the result of the current process was collected
+    opti_collected <- reactiveVal(FALSE)
     process <- reactiveVal()
     cancel_clicked <- reactiveVal(FALSE)
     setup_done <- reactiveVal(FALSE)
@@ -800,9 +814,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
-      # clear everything
+      clear_res(dependent_slots("pso_optimize"))
       setup_done(FALSE)
-      opti_result_created(FALSE)
+      opti_collected(FALSE)
       process(task)
       invalid_time(1100)
       nclicks(nclicks() + 1)
@@ -821,8 +835,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     }
 
     correct_results <- function() {
-      req(opti_result_created())
-      req(!is.null(opti_result()))
+      req(has_res("pso_optimize"))
     }
 
     observeEvent(input$cancel, {
@@ -843,11 +856,6 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         cancel_clicked(FALSE)
         nclicks(0)
         process()$cancel()
-        e <- try(opti_result(process()$get_result()))
-        if (inherits(e, "try-error") || inherits(opti_result(), "ErrorClass")) {
-          opti_result(NULL)
-          opti_result_created(FALSE)
-        }
         process(NULL)
         opti_message("")
         return(NULL)
@@ -873,21 +881,14 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     get_opti_data <- reactive({
       req(process()$is_done())
       process()$collect()
-      e <- try(opti_result(process()$get_result()), silent = TRUE)
-      failed <- inherits(e, "try-error") || is.null(opti_result()) ||
-        inherits(opti_result(), "ErrorClass")
-      if (failed) {
-        if (inherits(e, "try-error")) {
-          print_error(conditionMessage(attr(e, "condition")))
-        } else if (inherits(opti_result(), "ErrorClass")) {
-          print_error(opti_result()$message)
-        }
-        opti_message("")
-        opti_result(NULL)
-        process(NULL)
-        return(NULL)
+      res <- try(process()$get_result(), silent = TRUE)
+      if (inherits(res, "try-error")) {
+        print_error(conditionMessage(attr(res, "condition")))
+      } else if (inherits(res, "ErrorClass")) {
+        print_error(res$message)
+      } else if (!is.null(res)) {
+        set_res("pso_optimize", as_pso_result(res))
       }
-      clear_opti_dependents()
       opti_message("")
       process(NULL)
     })
@@ -895,15 +896,15 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # observe results
     observe({
       invalidateLater(invalid_time())
-      if (process_done() && !opti_result_created()) {
+      if (process_done() && !opti_collected()) {
         get_opti_data()
-        opti_result_created(TRUE)
+        opti_collected(TRUE)
       }
     })
 
     output$params <- renderDT({
       correct_results()
-      res <- opti_result()[[2]]
+      res <- get_res("pso_optimize")@parameter
       names(res)[1] <- get_K_param()
       exportTestValues(
         df_params = res
@@ -914,12 +915,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     output$host_dye_plot <- renderPlot({
       correct_results()
-      opti_result()[[4]]
+      get_res("pso_optimize")@d_hd_plot
     })
 
     output$metrices <- renderDT({
       correct_results()
-      res <- as.data.frame(opti_result()[[5]])
+      res <- get_res("pso_optimize")@metrices
       names(res)[3] <- c("R<sup>2</sup>")
       names(res)[4] <- c("R<sup>2</sup> adjusted")
       exportTestValues(
@@ -933,7 +934,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     output$signal_plot <- renderPlot({
       correct_results()
-      opti_result()[[3]][[opti_result_signal_idx()]]
+      get_res("pso_optimize")@signal_plots[[opti_result_signal_idx()]]
     })
     observeEvent(input$next_signal_plot, ignoreInit = TRUE, {
       correct_results()
@@ -968,7 +969,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       },
       content = function(file) {
         correct_results()
-        result_val <-opti_result()
+        result_val <- get_res("pso_optimize")
         if (input$file_type == "xlsx") {
           download_file(get_Model_capital(), file, result_val)
         } else {
@@ -1160,7 +1161,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # ===============================================================================
     # One instance per method: the parameters, constants and error function
     # are taken from that method's optimization
-    setup_sensitivity <- function(suffix, source_created, source_params, create_ap, ecf_input) {
+    setup_sensitivity <- function(suffix, slot, source, source_available, source_params, create_ap, ecf_input) {
       sensi_message <- function(message) {
         session$sendCustomMessage(
           type = get_update_field_sense(suffix),
@@ -1168,8 +1169,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         )
         return(NULL)
       }
-      sensi_result_created <- reactiveVal(FALSE)
-      sensi_result <- reactiveVal()
+      sensi_collected <- reactiveVal(FALSE)
       sensi_process <- reactiveVal()
       sensi_cancel_clicked <- reactiveVal(FALSE)
       sensi_setup_done <- reactiveVal(FALSE)
@@ -1181,7 +1181,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           print_noti("Already running analysis", type = "warning")
           return(NULL)
         }
-        check_inputs_sensi(suffix, source_created())
+        check_inputs_sensi(suffix, source_available())
         additionalParameters <- create_ap()
         optim_params <- source_params()
         sense_bounds <- input[[paste0("sens_bounds", suffix)]]
@@ -1211,9 +1211,10 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           return(NULL)
         }
 
+        clear_res(dependent_slots(slot))
         sensi_setup_done(FALSE)
         sensi_process(task)
-        sensi_result_created(FALSE)
+        sensi_collected(FALSE)
         invalid_time(1100)
         nclicks(nclicks() + 1)
         sensi_message("Initializing...")
@@ -1249,7 +1250,6 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           sensi_cancel_clicked(FALSE)
           nclicks(0)
           sensi_process()$cancel()
-          sensi_result(NULL)
           sensi_message("")
           sensi_process(NULL)
           return(NULL)
@@ -1275,80 +1275,74 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         sensi_message(paste0("Completed: ", sensi_progress_count(), "%"))
       })
 
-      get_sensi_result <- reactive({
+      get_sensi_result <- function() {
         req(sensi_process()$is_done())
         sensi_process()$collect()
-        e <- try(sensi_result(sensi_process()$get_result()))
-        if (inherits(e, "try-error")) {
-          sensi_result(NULL)
-          sensi_result_created(FALSE)
+        res <- try(sensi_process()$get_result(), silent = TRUE)
+        if (inherits(res, "try-error")) {
+          print_error(conditionMessage(attr(res, "condition")))
+        } else if (inherits(res, "ErrorClass")) {
+          print_error(res$message)
+        } else if (is.data.frame(res)) {
+          set_res(slot, as_sensitivity_result(res, source))
         }
-      })
+        sensi_message("")
+        sensi_process(NULL)
+      }
 
       observe({
         invalidateLater(invalid_time())
-        if (sensi_process_done() && !sensi_result_created()) {
-          try(get_sensi_result())
-          try({
-            if (inherits(sensi_result(), "ErrorClass")) {
-              # NOTE: handling error in background process
-              print_error(sensi_result()$message)
-              sensi_result(NULL)
-              sensi_message("")
-              sensi_process(NULL)
-              return(NULL)
-            }
-          })
-          sensi_result_created(TRUE)
-          sensi_process(NULL)
+        if (sensi_process_done() && !sensi_collected()) {
+          get_sensi_result()
+          sensi_collected(TRUE)
         }
       })
 
+      sensi_table <- function() {
+        req(has_res(slot))
+        get_res(slot)@table
+      }
+
       output[[paste0("sensi_plot", suffix)]] <- renderPlot({
-        req(sensi_result_created())
         # UI tests only cover the PSO instance; a second export would overwrite it
         if (suffix == "") {
           exportTestValues(
             sense_plot = {
-              sensi_result()
+              sensi_table()
             }
           )
         }
-        plot_sensitivity_result(sensi_result())
+        plot_sensitivity_result(sensi_table())
       })
 
       output[[paste0("sensi_download", suffix)]] <- downloadHandler(
         filename = function() "result.zip",
         content = function(file) {
-          req(sensi_result_created())
+          table <- sensi_table()
           file <- normalizePath(file, mustWork = FALSE)
           tmp_dir <- tempfile()
           dir.create(tmp_dir)
           old_wd <- setwd(tmp_dir)
           on.exit(setwd(old_wd))
-          write.table(sensi_result(), "result.csv", sep = ",", row.names = FALSE, col.names = TRUE)
-          ggsave("result.png", plot = plot_sensitivity_result(sensi_result()), width = 8, height = 5)
+          write.table(table, "result.csv", sep = ",", row.names = FALSE, col.names = TRUE)
+          ggsave("result.png", plot = plot_sensitivity_result(table), width = 8, height = 5)
           utils::zip(file, c("result.csv", "result.png"))
-        }
-      )
-
-      list(
-        result = function() if (sensi_result_created()) sensi_result(),
-        clear = function() {
-          sensi_result(NULL)
-          sensi_result_created(FALSE)
         }
       )
     }
 
-    sensi_pso <- setup_sensitivity("",
-      source_created = opti_result_created,
-      source_params = function() opti_result()$parameter,
+    setup_sensitivity("",
+      slot = "pso_sensitivity",
+      source = "pso",
+      source_available = function() has_res("pso_optimize"),
+      source_params = function() get_res("pso_optimize")@parameter,
       create_ap = create_additional_parameters,
       ecf_input = "error_calc_fct"
     )
-    sensi_vapro <- setup_sensitivity("_vapro",
-      source_created = vapro_opti_result_created,
+    setup_sensitivity("_vapro",
+      slot = "vapro_sensitivity",
+      source = "vapro",
+      source_available = vapro_opti_result_created,
       source_params = function() vapro_opti_result()$parameter,
       create_ap = create_additional_parameters_vapro,
       ecf_input = "error_calc_fct_vapro"
@@ -1618,7 +1612,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       if (batch_process_done() && !batch_results_created()) {
         get_data()
         batch_results_created(TRUE)
-        clear_uncertainty("pso_batch")
+        clear_res("pso_batch_uncertainty")
         # NOTE: clear status
         session$sendCustomMessage(
           type = get_update_field_batch(),
@@ -1941,13 +1935,11 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     # synthetic noise only). Both background results are normalized to the
     # same param/estimate/lower/upper shape before storage so the render
     # code below doesn't need to know which method produced them.
-    uncertainty_result_created <- reactiveVal(FALSE)
-    uncertainty_result <- reactiveVal()
+    UNCERTAINTY_SLOTS <- c(direct = "pso_uncertainty", batch = "pso_batch_uncertainty")
+    uncertainty_collected <- reactiveVal(FALSE)
+    # Both methods share one background pipeline (only one task runs at a time)
     uncertainty_method_used <- reactiveVal()
-    # Both methods share one background pipeline (only one task runs at a
-    # time); their results live here and the outputs of each task tab read
-    # from it
-    eln_uncertainty <- reactiveValues(pso_batch = NULL, pso_direct = NULL, vapro_bootstrap = NULL)
+    eln_uncertainty <- reactiveValues(vapro_bootstrap = NULL)
     uncertainty_process <- reactiveVal()
     uncertainty_setup_done <- reactiveVal(FALSE)
     cancel_uncertainty_clicked <- reactiveVal(FALSE)
@@ -1963,7 +1955,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     check_inputs_uncertainty <- function(method) {
       if (identical(method, "direct")) {
-        rwn(opti_result_created(),
+        rwn(has_res("pso_optimize"),
           "Please run an optimization first")
         rwn(!is.na(input$unc_direct_nBoot),
           "Please enter a value for the number of bootstrap replicates")
@@ -2043,8 +2035,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
 
+      clear_res(dependent_slots(UNCERTAINTY_SLOTS[[method]]))
       uncertainty_setup_done(FALSE)
-      uncertainty_result_created(FALSE)
+      uncertainty_collected(FALSE)
       uncertainty_method_used(paste0("pso_", method))
       uncertainty_process(task)
       invalid_time(1100)
@@ -2087,38 +2080,34 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       return(TRUE)
     }
 
-    get_uncertainty_data <- reactive({
+    get_uncertainty_data <- function() {
       req(uncertainty_process()$is_done())
       uncertainty_process()$collect()
-      e <- try(uncertainty_result(uncertainty_process()$get_result()))
-      is_error <- inherits(e, "try-error") || is.null(uncertainty_result()) ||
-        inherits(uncertainty_result(), "ErrorClass")
-      if (is_error) {
-        if (inherits(uncertainty_result(), "ErrorClass")) {
-          print_error(uncertainty_result()$message)
-        }
-        uncertainty_result(NULL)
-        uncertainty_message("")
-        uncertainty_process(NULL)
-        return(NULL)
+      res <- try(uncertainty_process()$get_result(), silent = TRUE)
+      if (inherits(res, "try-error")) {
+        print_error(conditionMessage(attr(res, "condition")))
+      } else if (inherits(res, "ErrorClass")) {
+        print_error(res$message)
+      } else if (is.data.frame(res)) {
+        method <- uncertainty_method_used()
+        set_res(UNCERTAINTY_SLOTS[[sub("^pso_", "", method)]], as_uncertainty_result(res, method))
       }
-      eln_uncertainty[[uncertainty_method_used()]] <- uncertainty_result()
       uncertainty_message("")
       uncertainty_process(NULL)
-    })
+    }
 
     observe({
       invalidateLater(invalid_time())
-      if (uncertainty_process_done() && !uncertainty_result_created()) {
+      if (uncertainty_process_done() && !uncertainty_collected()) {
         get_uncertainty_data()
-        uncertainty_result_created(TRUE)
+        uncertainty_collected(TRUE)
       }
     })
 
-    setup_uncertainty_outputs <- function(method, suffix, filename) {
+    setup_uncertainty_outputs <- function(slot, suffix, filename) {
       get_result <- function() {
-        req(!is.null(eln_uncertainty[[method]]))
-        eln_uncertainty[[method]]
+        req(has_res(slot))
+        get_res(slot)@table
       }
       output[[paste0("uncertainty_plot", suffix)]] <- renderPlot({
         plot_uncertainty_result(get_result())
@@ -2134,8 +2123,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         }
       )
     }
-    setup_uncertainty_outputs("pso_direct", "", "result_uncertainty.csv")
-    setup_uncertainty_outputs("pso_batch", "_batch", "result_uncertainty_batch.csv")
+    setup_uncertainty_outputs("pso_uncertainty", "", "result_uncertainty.csv")
+    setup_uncertainty_outputs("pso_batch_uncertainty", "_batch", "result_uncertainty_batch.csv")
 
     # VAPRO Uncertainty
     # ===============================================================================
@@ -2301,23 +2290,18 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       }
     }
 
-    clear_opti_dependents <- function() {
-      clear_uncertainty("pso_direct")
-      sensi_pso$clear()
-    }
-
     clear_vapro_dependents <- function() {
       clear_uncertainty("vapro_bootstrap")
-      sensi_vapro$clear()
+      clear_res("vapro_sensitivity")
     }
 
     observeEvent(df(), ignoreInit = TRUE, {
-      clear_opti_dependents()
+      clear_res(c("pso_sensitivity", "pso_uncertainty"))
       clear_vapro_dependents()
     })
 
     observeEvent(df_list(), ignoreInit = TRUE, {
-      clear_uncertainty("pso_batch")
+      clear_res("pso_batch_uncertainty")
     })
 
     # Send to ELN
@@ -2327,14 +2311,19 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     outputOptions(output, "from_eln", suspendWhenHidden = FALSE)
 
     collect_eln_results <- function() {
+      uncertainty <- list(
+        pso_direct = if (has_res("pso_uncertainty")) get_res("pso_uncertainty")@table,
+        pso_batch = if (has_res("pso_batch_uncertainty")) get_res("pso_batch_uncertainty")@table,
+        vapro_bootstrap = eln_uncertainty$vapro_bootstrap
+      )
       list(
-        pso = if (opti_result_created()) opti_result(),
+        pso = get_res("pso_optimize"),
         vapro = if (vapro_opti_result_created()) vapro_opti_result(),
-        sensitivity_pso = sensi_pso$result(),
-        sensitivity_vapro = sensi_vapro$result(),
+        sensitivity_pso = get_res("pso_sensitivity"),
+        sensitivity_vapro = get_res("vapro_sensitivity"),
         pso_batch = if (batch_results_created()) result_batch(),
         vapro_batch = if (vapro_batch_result_created()) vapro_batch_result(),
-        uncertainty = Filter(Negate(is.null), reactiveValuesToList(eln_uncertainty))
+        uncertainty = Filter(Negate(is.null), uncertainty)
       )
     }
 
@@ -2359,15 +2348,12 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     }
 
     clear_all <- function() {
-      opti_result(NULL)
-      opti_result_created(FALSE)
+      clear_res(names(RESULT_LABELS))
       opti_result_signal_idx(1L)
       vapro_opti_result(NULL)
       vapro_opti_result_created(FALSE)
       vapro_opti_result_signal_idx(1L)
-      sensi_pso$clear()
-      sensi_vapro$clear()
-      for (method in names(eln_uncertainty)) clear_uncertainty(method)
+      clear_uncertainty("vapro_bootstrap")
       result_batch(NULL)
       result_batch_raw(NULL)
       batch_results_created(FALSE)

@@ -38,7 +38,7 @@ shiny::testServer(
     for (i in 1:60) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (opti_result_created()) break
+      if (opti_collected()) break
     }
 
     # Drive a Batch-PSO run to completion (needed by the "batch" method).
@@ -68,9 +68,9 @@ shiny::testServer(
     for (i in 1:60) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (!is.null(eln_uncertainty$pso_direct)) break
+      if (has_res("pso_uncertainty")) break
     }
-    direct_result <<- eln_uncertainty$pso_direct
+    direct_result <<- get_res("pso_uncertainty")@table
 
     # "batch" method (Batch Uncertainty task)
     session$setInputs(unc_best_pct = 50, unc_n_boot = 20)
@@ -78,9 +78,9 @@ shiny::testServer(
     for (i in 1:120) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (!is.null(eln_uncertainty$pso_batch)) break
+      if (has_res("pso_batch_uncertainty")) break
     }
-    batch_result <<- eln_uncertainty$pso_batch
+    batch_result <<- get_res("pso_batch_uncertainty")@table
   }
 )
 

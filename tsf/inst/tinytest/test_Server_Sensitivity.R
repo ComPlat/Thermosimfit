@@ -77,7 +77,7 @@ run_sensitivity_case <- function(case_name) {
       for (i in 1:120) {
         Sys.sleep(0.25)
         session$elapse(300)
-        if (opti_result_created()) break
+        if (opti_collected()) break
       }
 
       # VAPRO sensitivity is refused when no VAPRO run has completed
@@ -87,7 +87,7 @@ run_sensitivity_case <- function(case_name) {
       session$setInputs(sens_bounds_vapro = 15)
       session$setInputs(Start_Sensi_vapro = 1)
       session$elapse(300)
-      refused_vapro <<- is.null(sensi_vapro$result()) && !vapro_opti_result_created()
+      refused_vapro <<- !has_res("vapro_sensitivity") && !vapro_opti_result_created()
 
       session$setInputs(sens_bounds = 15)
       session$setInputs(Start_Sensi = 1)
@@ -96,9 +96,9 @@ run_sensitivity_case <- function(case_name) {
       for (i in 1:200) {
         Sys.sleep(0.5)
         session$elapse(600)
-        if (!is.null(sensi_pso$result())) break
+        if (has_res("pso_sensitivity")) break
       }
-      out <<- list(created = !is.null(sensi_pso$result()), result = sensi_pso$result())
+      out <<- list(created = has_res("pso_sensitivity"), result = get_res("pso_sensitivity")@table)
     }
   )
   list(out = out, refused_vapro = refused_vapro)

@@ -28,13 +28,13 @@ add_pso_sheet <- function(wb, sheet, model, result_val) {
   )
 
   curr_row <- 3
-  data_trajectories <- result_val$data
+  data_trajectories <- result_val@data
   writeData(wb, sheet, data_trajectories, startRow = curr_row)
   curr_row <- curr_row + dim(data_trajectories)[1] + 5
 
-  parameter <- result_val$parameter
-  lb <- result_val$lowerBounds
-  ub <- result_val$upperBounds
+  parameter <- result_val@parameter
+  lb <- result_val@lower_bounds
+  ub <- result_val@upper_bounds
   parameter <- rbind(parameter, lb)
   parameter <- rbind(parameter, ub)
   parameter <- cbind(
@@ -44,7 +44,7 @@ add_pso_sheet <- function(wb, sheet, model, result_val) {
   writeData(wb, sheet, parameter, startRow = curr_row)
   curr_row <- curr_row + dim(parameter)[1] + 5
 
-  metrices <- result_val$metrices
+  metrices <- result_val@metrices
   writeData(wb, sheet, metrices, startRow = curr_row)
   curr_row <- curr_row + dim(metrices)[1] + 5
 
@@ -52,13 +52,13 @@ add_pso_sheet <- function(wb, sheet, model, result_val) {
 
   d_hd_plot_file <- tempfile(fileext = ".png")
   ggsave(d_hd_plot_file,
-    plot = result_val$d_hd_plot, width = 15, height = 15, limitsize = FALSE
+    plot = result_val@d_hd_plot, width = 15, height = 15, limitsize = FALSE
   )
   tempfile_plots[[1]] <- d_hd_plot_file
   insertImage(wb, sheet, d_hd_plot_file, startRow = curr_row)
   curr_row <- curr_row + 15
 
-  ps <- result_val$signal_plots
+  ps <- result_val@signal_plots
   for (i in seq_len(length(ps))) {
     plot_file <- tempfile(fileext = ".png")
     ggsave(plot_file, plot = ps[[i]], width = 15, height = 15, limitsize = FALSE)
@@ -68,11 +68,11 @@ add_pso_sheet <- function(wb, sheet, model, result_val) {
   }
 
   add_info <- data.frame(
-    as.data.frame(t(result_val$additionalParameters)),
-    npop = result_val$npop,
-    ngen = result_val$ngen,
-    topology = result_val$Topology,
-    seed = result_val$seed
+    as.data.frame(t(result_val@additional_parameters)),
+    npop = result_val@npop,
+    ngen = result_val@ngen,
+    topology = result_val@topology,
+    seed = result_val@seed
   )
   writeData(
     wb, sheet,
@@ -98,15 +98,15 @@ add_pso_sheet <- function(wb, sheet, model, result_val) {
 download_csv <- function(model, file, result_val) {
   # csv file
   write.table(paste0("Model: ", model), file)
-  data_trajectories <- result_val$data
+  data_trajectories <- result_val@data
   write.table(data_trajectories, file,
     append = TRUE,
     sep = ",", row.names = FALSE
   )
 
-  parameter <- result_val$parameter
-  lb <- result_val$lowerBounds
-  ub <- result_val$upperBounds
+  parameter <- result_val@parameter
+  lb <- result_val@lower_bounds
+  ub <- result_val@upper_bounds
   parameter <- rbind(parameter, lb)
   parameter <- rbind(parameter, ub)
   parameter <- cbind(
@@ -118,18 +118,18 @@ download_csv <- function(model, file, result_val) {
     sep = ",", row.names = FALSE
   )
 
-  metrices <- result_val$metrices
+  metrices <- result_val@metrices
   write.table(metrices, file,
     append = TRUE,
     sep = ",", row.names = FALSE
   )
 
   add_info <- data.frame(
-    as.data.frame(t(result_val$additionalParameters)),
-    npop = result_val$npop,
-    ngen = result_val$ngen,
-    topology = result_val$Topology,
-    seed = result_val$seed
+    as.data.frame(t(result_val@additional_parameters)),
+    npop = result_val@npop,
+    ngen = result_val@ngen,
+    topology = result_val@topology,
+    seed = result_val@seed
   )
   write.table(add_info, file,
     append = TRUE,
@@ -416,10 +416,11 @@ vapro_batch_table <- function(results) {
 }
 
 add_sensitivity_sheet <- function(wb, sheet, sensi_result) {
+  table <- sensi_result@table
   # rownames are the Sobol terms
-  add_table_sheet(wb, sheet, sensi_result, rowNames = TRUE)
+  add_table_sheet(wb, sheet, table, rowNames = TRUE)
   plot_file <- tempfile(fileext = ".png")
-  ggsave(plot_file, plot = plot_sensitivity_result(sensi_result), width = 8, height = 5)
-  insertImage(wb, sheet, plot_file, startRow = nrow(sensi_result) + 4, width = 8, height = 5)
+  ggsave(plot_file, plot = plot_sensitivity_result(table), width = 8, height = 5)
+  insertImage(wb, sheet, plot_file, startRow = nrow(table) + 4, width = 8, height = 5)
   plot_file
 }

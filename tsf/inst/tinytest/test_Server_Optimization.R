@@ -78,9 +78,9 @@ run_optimization_case <- function(case_name) {
       for (i in 1:120) {
         Sys.sleep(0.25)
         session$elapse(300)
-        if (opti_result_created()) break
+        if (opti_collected()) break
       }
-      out <<- list(created = opti_result_created(), result = opti_result())
+      out <<- list(created = has_res("pso_optimize"), result = get_res("pso_optimize"))
     }
   )
   out
@@ -88,12 +88,10 @@ run_optimization_case <- function(case_name) {
 
 test_opti_server <- function(case_name) {
   res <- run_optimization_case(case_name)
-  expect_true(res$created, info = paste(case_name, "opti_result_created"))
-  expect_false(inherits(res$result, "ErrorClass"), info = paste(case_name, "not an ErrorClass"))
-  expect_true(is.data.frame(res$result$parameter), info = paste(case_name, "parameter is data.frame"))
-  expect_equal(nrow(res$result$parameter), 1L, info = paste(case_name, "single run: one row"))
-  expect_true(is.data.frame(res$result$metrices), info = paste(case_name, "metrices is data.frame"))
-  expect_true("R2" %in% names(res$result$metrices), info = paste(case_name, "metrices has R2"))
+  expect_true(res$created, info = paste(case_name, "pso_optimize result stored"))
+  expect_true(is(res$result, "PsoResult"), info = paste(case_name, "is a PsoResult"))
+  expect_equal(nrow(res$result@parameter), 1L, info = paste(case_name, "single run: one row"))
+  expect_true("R2" %in% names(res$result@metrices), info = paste(case_name, "metrices has R2"))
 }
 
 test_opti_server("HG")
