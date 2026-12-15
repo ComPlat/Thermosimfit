@@ -27,7 +27,7 @@ app$set_inputs(`DBA-NumCores` = 3)
 
 app$view() # watch live app
 
-app$set_inputs(`DBA-ResultPanel` = "Batch processing")
+app$set_inputs(`DBA-pso_task` = "batch")
 app$click("DBA-Start_Batch")
 for (i in 1:30) {
   Sys.sleep(1)

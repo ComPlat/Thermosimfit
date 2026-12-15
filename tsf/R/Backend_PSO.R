@@ -4,8 +4,6 @@
 #'
 #' @export
 #' @rawNamespace import(shiny, except=c(dataTableOutput, renderDataTable, runExample))
-#' @rawNamespace import(shinyWidgets, except=c(alert))
-#' @import shinydashboard
 #' @import shinyjs
 #' @import openxlsx
 #' @import DT

@@ -1,5 +1,3 @@
-library(callr)
-
 # Reuses one persistent r_session across every call, instead of
 # callr::r_bg()'s fresh process (and fresh ast2ast/Rcpp compile) per call.
 Task <- R6::R6Class(
@@ -74,7 +72,14 @@ Task <- R6::R6Class(
       invisible(self)
     },
 
+    # An R error in the subprocess leaves result NULL; the callers already
+    # report an ErrorClass result, so the error is passed on as one
     get_result = function() {
+      if (!is.null(self$error)) {
+        err <- self$error
+        while (!is.null(err$parent)) err <- err$parent
+        return(ErrorClass$new(conditionMessage(err)))
+      }
       self$result
     },
 

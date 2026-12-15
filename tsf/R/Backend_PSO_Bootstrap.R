@@ -137,7 +137,8 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
   if (inherits(pointEstimate, "ErrorClass")) {
     return(pointEstimate)
   }
-  fittedSignals <- matrix(pointEstimate[[1]]$insilico, nrow = numberOfObservations, ncol = numberOfSignals)
+  # The signal columns come first; their names depend on the number of signals
+  fittedSignals <- as.matrix(pointEstimate[[1]][, seq_len(numberOfSignals), drop = FALSE])
   observedSignals <- as.matrix(df[, -1, drop = FALSE])
   residuals <- observedSignals - fittedSignals
 
@@ -234,7 +235,7 @@ opti_bootstrap <- function(case, lowerBounds, upperBounds, path,
 }
 
 plot_uncertainty_result <- function(df) {
-  base_size <- 10
+  base_size <- baseSize()
   df$param <- factor(df$param, levels = df$param)
   ggplot(df, aes(x = .data[["param"]], y = .data[["estimate"]])) +
     geom_point(size = 2) +

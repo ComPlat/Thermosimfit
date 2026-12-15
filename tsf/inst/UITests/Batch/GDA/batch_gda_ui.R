@@ -29,7 +29,7 @@ app$set_inputs(`GDA-NumCores` = 3)
 
 app$view() # watch live app
 
-app$set_inputs(`GDA-ResultPanel` = "Batch processing")
+app$set_inputs(`GDA-pso_task` = "batch")
 app$click("GDA-Start_Batch")
 for (i in 1:30) {
   Sys.sleep(1)

@@ -43,7 +43,7 @@ cases <- list(
 )
 
 # Drives a PSO single-run to completion (source data for Sensitivity), then
-# runs Sensitivity off it. Also checks that picking "vapro" as the source -
+# runs the PSO Sensitivity off it. Also checks that the VAPRO Sensitivity -
 # with no VAPRO run completed - is refused rather than silently using PSO.
 run_sensitivity_case <- function(case_name) {
   cfg <- cases[[case_name]]
@@ -79,23 +79,25 @@ run_sensitivity_case <- function(case_name) {
         if (opti_result_created()) break
       }
 
-      # source picker refuses "vapro" when no VAPRO run has completed
-      session$setInputs(sensi_param_source = "vapro")
-      session$setInputs(sens_bounds = 15)
-      session$setInputs(Start_Sensi = 1)
+      # VAPRO sensitivity is refused when no VAPRO run has completed
+      vapro_consts <- cfg$extra_inputs
+      names(vapro_consts) <- paste0(names(vapro_consts), "_vapro")
+      do.call(session$setInputs, vapro_consts)
+      session$setInputs(sens_bounds_vapro = 15)
+      session$setInputs(Start_Sensi_vapro = 1)
       session$elapse(300)
-      refused_vapro <<- !sensi_result_created() && !vapro_opti_result_created()
+      refused_vapro <<- is.null(sensi_vapro$result()) && !vapro_opti_result_created()
 
-      session$setInputs(sensi_param_source = "pso")
+      session$setInputs(sens_bounds = 15)
       session$setInputs(Start_Sensi = 1)
       # sensitivity() runs a fixed 1000-sample Sobol design (root-finding
       # loss for ida/gda), routinely ~1 minute real time - give it room.
       for (i in 1:200) {
         Sys.sleep(0.5)
         session$elapse(600)
-        if (sensi_result_created()) break
+        if (!is.null(sensi_pso$result())) break
       }
-      out <<- list(created = sensi_result_created(), result = sensi_result())
+      out <<- list(created = !is.null(sensi_pso$result()), result = sensi_pso$result())
     }
   )
   list(out = out, refused_vapro = refused_vapro)

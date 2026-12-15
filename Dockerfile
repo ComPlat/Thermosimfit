@@ -18,15 +18,18 @@ ENV SHINY_LOG_STDERR=1
 RUN install2.r --error --skipinstalled \
   shiny \
   DT \
-  shinydashboard \
-  shinyWidgets \
+  bslib \
   shinyjs \
-  rootSolve \
   ggplot2 \
   patchwork \
   R6 \
   sensitivity \
   openxlsx \
+  callr \
+  ks \
+  nnls \
+  jsonlite \
+  readxl \
   future \
   promises
 

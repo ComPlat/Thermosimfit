@@ -98,7 +98,6 @@ vapro_grid_search <- function(lossFct, env, lowerBounds, upperBounds, nGrid) {
 #' parameter using non-negative least squares (\code{\link[nnls]{nnls}}).
 #'
 #' @export
-#' @import rootSolve
 #' @import ggplot2
 #' @import patchwork
 #' @importFrom nnls nnls

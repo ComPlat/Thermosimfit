@@ -2,7 +2,7 @@
 # grid_search_dba_a2a (VAPRO), loss_fct_pso_dba_a2a (PSO).
 # Both cases are forward-solved by the same equation; only which quantity
 # (host vs dye) is the titration axis differs, handled by
-# build_add_params_dba_a2a (R/OptimizeVapro_ast2ast.R). h0 is clamped away
+# build_add_params_dba_a2a (R/Backend_VAPRO_ast2ast.R). h0 is clamped away
 # from 0 per point since it's the uniroot upper bracket bound, and
 # dba_dye_const's real data sweeps host down to exactly 0.
 

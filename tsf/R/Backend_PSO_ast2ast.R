@@ -24,7 +24,7 @@ pso_error_code <- function(error_calc_fct) {
   }
 }
 
-# Dispatch table mirroring vapro_a2a_spec() (OptimizeVapro_ast2ast.R), for
+# Dispatch table mirroring vapro_a2a_spec() (Backend_VAPRO_ast2ast.R), for
 # the PSO (full-parameter, no NNLS) loss functions compiled from inst/tools/.
 pso_a2a_spec <- function(case) {
   if (case %in% c("dba_dye_const", "dba_host_const")) {

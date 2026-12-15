@@ -10,7 +10,6 @@
 #' summarized by mean, standard deviation and percentile confidence intervals.
 #'
 #' @export
-#' @import rootSolve
 #' @importFrom nnls nnls
 #' @param case is a character describing which system should be investigated. Either:
 #' "dba_host_const", "dba_dye_const", "ida" or "gda".

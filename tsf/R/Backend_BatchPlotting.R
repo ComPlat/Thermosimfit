@@ -7,20 +7,26 @@ lineSize <- function() {
 }
 
 baseSize <- function() {
-  return(8)
+  return(14)
 }
 
-addTheme <- function(p, base_size = 6) {
-  p <- p + theme(
-    title = element_text(size = base_size, face = "bold"),
-    axis.title = element_text(size = base_size, face = "bold"),
-    axis.text = element_text(size = base_size),
-    axis.text.x = element_text(angle = 90, vjust = 0.5, hjust = 1),
-    plot.margin = margin(5, 5, 5, 5),
-    strip.text.x = element_text(size = base_size, face = "bold"),
-    strip.text.y = element_text(size = base_size, face = "bold")
+tsf_plot_theme <- function(base_size = baseSize()) {
+  theme_bw(base_size = base_size) +
+    theme(
+      plot.title = element_text(face = "bold"),
+      axis.title = element_text(face = "bold"),
+      strip.text = element_text(face = "bold"),
+      legend.position = "bottom"
+    )
+}
+
+hide_x_axis <- function() {
+  theme(
+    axis.text.x = element_blank(),
+    axis.ticks.x = element_blank(),
+    panel.grid.major.x = element_blank(),
+    panel.grid.minor.x = element_blank()
   )
-  return(p)
 }
 
 plotStatesBatch <- function(list, case) {
@@ -31,7 +37,6 @@ plotStatesBatch <- function(list, case) {
     gda = "total Dye measured [M]"
   )
   x_col <- case_df[case] |> as.character()
-  base_size <- baseSize()
 
   list <- list[["states"]]
   df <- Reduce(rbind, list)
@@ -50,14 +55,7 @@ plotStatesBatch <- function(list, case) {
         geom_point(data = subsub,
           aes(x = .data[[x_col]], .data[[ym_col]], colour = "Signal measured")) +
         scale_colour_manual(values = c("Signal measured" = "black"), name = NULL) +
-        theme(
-          legend.position = "bottom",
-          axis.title = element_text(size = base_size * 1.2),
-          axis.text = element_text(size = base_size),
-          legend.text = element_text(size = base_size),
-          legend.title = element_text(size = base_size),
-          strip.text.x = element_text(size = base_size)
-        ) +
+        tsf_plot_theme() +
         guides(colour = guide_legend(title = NULL), fill = guide_legend(title = NULL)) +
         labs(title = sprintf("Dataset Nr.%s, Sig. Nr.%s", i, s - 1))
       add_axis_labels(p, case, "Signal [a.u]")
@@ -66,7 +64,6 @@ plotStatesBatch <- function(list, case) {
 }
 
 plotIParamsBatch <- function(list, num_rep = 1) {
-  base_size <- baseSize()
   list <- list[["params"]]
   df <- Reduce(rbind, list)
   nsigs <- (ncol(df) - 3L) / 3L
@@ -86,34 +83,35 @@ plotIParamsBatch <- function(list, num_rep = 1) {
         geom_boxplot(aes(y = values, group = 1L)) +
         labs(title = title, x = NULL, y = NULL) +
         facet_wrap(~ ind, scales = "free") +
-        theme(
-          axis.text.x = element_blank(),
-          axis.ticks.x = element_blank()
-        )
+        tsf_plot_theme() +
+        hide_x_axis()
     })
   })
 }
 
 plotKaBatch <- function(list, num_rep = 1) {
-  base_size <- baseSize()
   list <- list[["params"]]
   df <- Reduce(rbind, list)
   df <- df[, c(1, ncol(df) - 1, ncol(df))]
   x_col <- names(df)[1]
   ps <- list()
   ps[[1]] <- ggplot() +
-    geom_boxplot(data = df, aes(y = .data[[x_col]]))
+    geom_boxplot(data = df, aes(y = .data[[x_col]])) +
+    labs(title = "All datasets") +
+    tsf_plot_theme() +
+    hide_x_axis()
   ps[[2]] <- lapply(unique(df$dataset), function(i) {
     sub <- df[df$dataset == i, ]
     ggplot() +
       geom_boxplot(data = sub, aes(y = .data[[x_col]])) +
-      labs(title = sprintf("Dataset Nr.%s", i))
+      labs(title = sprintf("Dataset Nr.%s", i)) +
+      tsf_plot_theme() +
+      hide_x_axis()
   })
   ps
 }
 
 plotMetricesBatch <- function(list, num_rep = 1) {
-  base_size <- baseSize()
   list <- list[["metrices"]]
   df <- Reduce(rbind, list)
   nsigs <- length(unique(df[["Signal"]]))
@@ -126,13 +124,14 @@ plotMetricesBatch <- function(list, num_rep = 1) {
       ggplot(data = subsub, aes(y = values)) +
         geom_boxplot() +
         facet_wrap(~ ind, scales = "free") +
-        labs(title = title)
+        labs(title = title) +
+        tsf_plot_theme() +
+        hide_x_axis()
     })
   })
 }
 
 plotDAndHDBatch <- function(list, num_rep = 1) {
-  base_size <- baseSize()
   list <- list[["states"]]
   df <- Reduce(rbind, list)
   df <- df[, c(1, rev(ncol(df):(ncol(df) - 3)))]
@@ -149,6 +148,6 @@ plotDAndHDBatch <- function(list, num_rep = 1) {
         y = .data[["Host-Dye simulated [M]"]],
         group = .data[[x_col]])) +
       labs(title = sprintf("Dataset Nr.%s", i))
-    pdye + phostdye
+    (pdye + phostdye) & tsf_plot_theme()
   })
 }

@@ -1,4 +1,4 @@
-# VAPRO (variable projection) variants of the loss functions in lossFunctions.R
+# VAPRO (variable projection) variants of the loss functions in Backend_PSO_LossFunctions.R
 # The nonlinear binding parameter(s) (Kd / Kga) are optimized by the outer
 # optimizer via `parameter`, while the linear intercept/slope parameters for
 # each signal are profiled out in closed form using non-negative least

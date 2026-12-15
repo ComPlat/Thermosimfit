@@ -38,10 +38,10 @@ app$get_screenshot()
 print(res)
 
 # Sensitivity analysis
-app$set_inputs(`DBA-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`DBA-pso_task` = "sensitivity")
 app$view() # TODO. same error as for gda
 app$click("DBA-Start_Sensi")
-app$set_inputs(`DBA-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`DBA-pso_task` = "sensitivity")
 
 while (TRUE) {
   text <- app$get_html("#DBA-output_sense")

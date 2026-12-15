@@ -65,27 +65,25 @@ shiny::testServer(
       if (batch_results_created()) break
     }
 
-    # "direct" method
-    session$setInputs(uncertainty_method = "direct")
+    # "direct" method (Uncertainty task)
     session$setInputs(unc_direct_nBoot = 5, unc_direct_seed = 1)
     session$setInputs(Start_Uncertainty = 1)
     for (i in 1:60) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (uncertainty_result_created()) break
+      if (!is.null(eln_uncertainty$pso_direct)) break
     }
-    direct_result <<- uncertainty_result()
+    direct_result <<- eln_uncertainty$pso_direct
 
-    # "batch" method
-    session$setInputs(uncertainty_method = "batch")
+    # "batch" method (Batch Uncertainty task)
     session$setInputs(unc_best_pct = 50, unc_n_boot = 20)
-    session$setInputs(Start_Uncertainty = 1)
+    session$setInputs(Start_Uncertainty_batch = 1)
     for (i in 1:120) {
       Sys.sleep(0.25)
       session$elapse(300)
-      if (uncertainty_result_created()) break
+      if (!is.null(eln_uncertainty$pso_batch)) break
     }
-    batch_result <<- uncertainty_result()
+    batch_result <<- eln_uncertainty$pso_batch
   }
 )
 

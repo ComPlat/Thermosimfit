@@ -40,7 +40,7 @@ app$get_screenshot()
 print(res)
 
 # Sensitivity analysis
-app$set_inputs(`IDA-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`IDA-pso_task` = "sensitivity")
 app$view()
 app$click("IDA-Start_Sensi")
 

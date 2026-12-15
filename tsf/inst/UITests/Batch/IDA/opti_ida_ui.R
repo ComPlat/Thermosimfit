@@ -29,7 +29,7 @@ app$set_inputs(`IDA-NumCores` = 3)
 
 app$view() # watch live app
 
-app$set_inputs(`IDA-ResultPanel` = "Batch processing")
+app$set_inputs(`IDA-pso_task` = "batch")
 app$click("IDA-Start_Batch")
 for (i in 1:30) {
   Sys.sleep(1)

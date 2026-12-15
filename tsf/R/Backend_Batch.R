@@ -2,7 +2,7 @@ importDataBatchRaw <- function(path) {
   if (!is.character(path)) {
     return(ErrorClass$new("path is not of type character"))
   }
-  df <- try(as.data.frame(read_excel(path, col_names = TRUE)), silent = TRUE)
+  df <- try(as.data.frame(readxl::read_excel(path, col_names = FALSE)), silent = TRUE)
   if (class(df) != "try-error") {
     return(df)
   }
@@ -43,9 +43,10 @@ parseData <- function(path) {
   if (!is.data.frame(df)) {
     return(df)
   }
-  header <- df[1, ]
+  # Any fully non-numeric row starts a dataset; matching only the first
+  # header misses headers that differ (e.g. Excel's "#VALUE!")
   start_rows <- apply(df, MARGIN = 1, function(x) {
-    all(x == header)
+    all(is.na(suppressWarnings(as.numeric(x))))
   }) |>
     which()
   end_rows <- numeric(length(start_rows))

@@ -1,4 +1,4 @@
-# Per-particle parity between the plain-R PSO loss functions (lossFunctions.R)
+# Per-particle parity between the plain-R PSO loss functions (Backend_PSO_LossFunctions.R)
 # and their ast2ast-compiled counterparts (inst/tools/), for
 # one candidate parameter vector, across all four built-in error functions
 # and all four cases. This is the unit underlying opti(engine = "ast2ast")'s

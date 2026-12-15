@@ -14,12 +14,16 @@ tinytest::test_package("tsf")
 
 tinytest::run_test_file("./tsf/inst/tinytest/test_opti_vapro.R")
 
+cl <- parallel::makeCluster(4)
+tinytest::run_test_dir("~/Documents/Thermosimfit/tsf/inst/tinytest", cluster = cl)
+parallel::stopCluster(cl)
+
 load_packages <- function() {
   packages <- c(
-    "shiny", "DT", "shinydashboard", "shinyWidgets",
-    "shinyjs", "shinytest2", "rootSolve", "ggplot2", "patchwork",
+    "shiny", "DT", "bslib",
+    "shinyjs", "shinytest2", "ggplot2", "patchwork",
     "R6", "sensitivity", "openxlsx", "callr",
-    "cowplot", "RColorBrewer", "plotly", "ks"
+    "ks", "nnls", "jsonlite", "readxl"
   )
   for (pkg in packages) {
     if (!requireNamespace(pkg, quietly = TRUE)) {

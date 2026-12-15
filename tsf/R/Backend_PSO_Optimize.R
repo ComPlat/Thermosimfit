@@ -1,7 +1,6 @@
 #' Optimize algebraic systems which describe thermodynamic binding systems
 #'
 #' @export
-#' @import rootSolve
 #' @import ggplot2
 #' @import patchwork
 #' @param case is a character describing which system should be investigated. Either:

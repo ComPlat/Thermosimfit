@@ -11,29 +11,24 @@ License: GPL-3
 Imports:
   shiny,
   DT,
-  shinydashboard,
-  shinyWidgets,
+  bslib,
   shinyjs,
-  shinytest2,
-  rootSolve,
   ggplot2,
   patchwork,
   R6,
   sensitivity,
   openxlsx,
   callr,
-  cowplot,
-  RColorBrewer,
-  plotly,
   ks,
   nnls,
   jsonlite,
+  readxl,
+  methods,
   Rcpp
 LinkingTo: Rcpp, RcppThread, sundials
-URL: https://konrad1991.r-universe.dev/tsf
+URL: https://konrad1991.r-universe.dev/tsf, https://complat.github.io/Thermosimfit/
 Suggests: knitr, rmarkdown, tinytest, shinytest2, COMELN, ast2ast
 VignetteBuilder: knitr
 Encoding: UTF-8
 Roxygen: list(markdown = TRUE)
-URL: https://complat.github.io/Thermosimfit/
 Config/roxygen2/version: 8.1.0

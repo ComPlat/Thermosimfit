@@ -38,10 +38,10 @@ app$get_screenshot()
 print(res)
 
 # Sensitivity analysis
-app$set_inputs(`HG-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`HG-pso_task` = "sensitivity")
 # app$view() # TODO: same error as for gda
 app$click("HG-Start_Sensi")
-app$set_inputs(`HG-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`HG-pso_task` = "sensitivity")
 
 while (TRUE) {
   text <- app$get_html("#HG-output_sense")

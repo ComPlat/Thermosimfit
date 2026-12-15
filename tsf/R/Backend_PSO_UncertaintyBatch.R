@@ -85,6 +85,13 @@ pso_uncertainty <- function(df, n_boot = 1000L, gridsize = 15L, seed = NULL) {
   set.seed(seed)
 
   numPar <- ncol(df)
+  # The grid has gridsize^numPar points: from two signals on (7 parameters)
+  # this needs several GB per fit and crashes the machine
+  if (numPar > 4) {
+    return(ErrorClass$new(
+      "The pooled batch uncertainty is currently only available for datasets with one signal"
+    ))
+  }
   grid <- rep(gridsize, numPar)
   fitted <- tryCatch({
     H <- ks::Hpi(as.matrix(df))

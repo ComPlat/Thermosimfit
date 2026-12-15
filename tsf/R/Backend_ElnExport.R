@@ -25,24 +25,6 @@ eln_uncertainty_row <- function(uncertainty, method) {
   )
 }
 
-SAVE_BUTTON_IDS <- c(
-  "download", "download_vapro", "sensi_download", "batch_download",
-  "vapro_batch_download", "uncertainty_download", "vapro_uncertainty_download"
-)
-
-# Download button; replaced by "send all results" when the data came from the ELN
-save_button <- function(id, button, label) {
-  ns <- NS(id)
-  tagList(
-    conditionalPanel("!output.from_eln", ns = ns, style = "display: inline-block;",
-      downloadButton(ns(button), label)
-    ),
-    conditionalPanel("output.from_eln", ns = ns, style = "display: inline-block;",
-      actionButton(ns(paste0(button, "_eln")), "Send all results to ELN", icon = icon("upload"))
-    )
-  )
-}
-
 # uncertainties: named by the names of ELN_UNCERTAINTY_LABELS
 eln_result_list <- function(model, uncertainties) {
   methods <- intersect(names(ELN_UNCERTAINTY_LABELS), names(uncertainties))
@@ -55,7 +37,7 @@ eln_result_list <- function(model, uncertainties) {
   list(analysis = "Binding Isotherm", model = model, results = rows)
 }
 
-# results: list with pso, vapro, sensitivity, pso_batch, vapro_batch
+# results: list with pso, vapro, sensitivity_pso, sensitivity_vapro, pso_batch, vapro_batch
 # (NULL if not run) and uncertainty (see eln_result_list)
 eln_has_results <- function(results) {
   others <- results[setdiff(names(results), "uncertainty")]
@@ -69,7 +51,8 @@ eln_write_xlsx <- function(model_label, file, results) {
   tempfiles <- c(
     if (!is.null(results$pso)) add_pso_sheet(wb, "PSO", model_label, results$pso),
     if (!is.null(results$vapro)) add_vapro_sheet(wb, "VAPRO", model_label, results$vapro),
-    if (!is.null(results$sensitivity)) add_sensitivity_sheet(wb, "Sensitivity", results$sensitivity),
+    if (!is.null(results$sensitivity_pso)) add_sensitivity_sheet(wb, "Sensitivity PSO", results$sensitivity_pso),
+    if (!is.null(results$sensitivity_vapro)) add_sensitivity_sheet(wb, "Sensitivity VAPRO", results$sensitivity_vapro),
     if (!is.null(results$pso_batch)) add_batch_sheet(wb, "PSO batch", model_label, results$pso_batch)
   )
   if (!is.null(results$vapro_batch)) {

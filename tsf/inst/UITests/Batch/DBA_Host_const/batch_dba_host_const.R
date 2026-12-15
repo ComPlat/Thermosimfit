@@ -27,7 +27,7 @@ app$set_inputs(`HG-NumCores` = 3)
 
 app$view() # watch live app
 
-app$set_inputs(`HG-ResultPanel` = "Batch processing")
+app$set_inputs(`HG-pso_task` = "batch")
 app$click("HG-Start_Batch")
 for (i in 1:30) {
   Sys.sleep(1)

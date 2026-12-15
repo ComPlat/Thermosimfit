@@ -30,7 +30,6 @@ sobolVariance <- function(lossFct, env, lb, ub, parameterNames, runAsShiny) {
 #' Optimize algebraic systems which describe thermodynamic binding systems
 #'
 #' @export
-#' @import rootSolve
 #' @import ggplot2
 #' @rawNamespace import(sensitivity, except=c(print.src))
 #' @param case is a character describing which system should be investigated. Either:
@@ -174,7 +173,7 @@ sensitivity <- function(case, parameters, path, additionalParameters,
 }
 
 plot_sensitivity_result <- function(result) {
-  base_size <- 10
+  base_size <- baseSize()
   plot_df <- data.frame(
     term = factor(rownames(result), levels = rownames(result)),
     original = result[["original"]],

@@ -19,7 +19,7 @@ importData <- function(path) {
   if (!is.character(path)) {
     return(ErrorClass$new("path is not of type character"))
   }
-  df <- try(as.data.frame(read_excel(path, col_names = TRUE)), silent = TRUE)
+  df <- try(as.data.frame(readxl::read_excel(path, col_names = TRUE)), silent = TRUE)
   if (class(df) != "try-error") {
     return(df)
   }
@@ -271,21 +271,12 @@ plot_signals <- function(df, case, nsigs) {
     )
     temp
   })
-  base_size <- 10
-  
   lapply(dfs, function(df) {
     sig_n <- parent.frame()$i[]
     p <- ggplot(data = df) +
       geom_point(data = df, aes(x = .data[[x_col]], .data[["Signal measured"]], colour = "Signal measured")) +
       geom_point(data = df, aes(x = .data[[x_col]], .data[["Signal simulated"]], colour = "Signal simulated")) +
-      theme(
-        legend.position = "bottom",
-        axis.title = element_text(size = base_size * 1.2),
-        axis.text = element_text(size = base_size),
-        legend.text = element_text(size = base_size),
-        legend.title = element_text(size = base_size),
-        strip.text.x = element_text(size = base_size)
-      ) +
+      tsf_plot_theme() +
       guides(colour = guide_legend(title = NULL)) +
       labs(title = paste0("Sig. Nr.", sig_n))
     add_axis_labels(p, case, "Signal [a.u]")
@@ -310,18 +301,12 @@ plot_d_hd <- function(df, case, nsigs) {
     x = df[, x_col],
     y = df[, "Host-Dye simulated [M]"]
   )
-  base_size <- 10
-
   p1 <- ggplot(
     data = df_d,
     aes(x = x, y = y)
   ) +
     geom_point() +
-    theme(
-      axis.title = element_text(size = base_size * 1.2),
-      axis.text = element_text(size = base_size * 0.8),
-      strip.text.x = element_text(size = base_size)
-    )
+    tsf_plot_theme()
   p1 <- add_axis_labels(p1, case, "Dye [M]")
 
   p2 <- ggplot(
@@ -329,11 +314,7 @@ plot_d_hd <- function(df, case, nsigs) {
     aes(x = x, y = y)
   ) +
     geom_point() +
-    theme(
-      axis.title = element_text(size = base_size * 1.2),
-      axis.text = element_text(size = base_size * 0.8),
-      strip.text.x = element_text(size = base_size)
-    )
+    tsf_plot_theme()
   p2 <- add_axis_labels(p2, case, "Host-Dye [M]")
   p1 + p2
 }

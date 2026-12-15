@@ -40,10 +40,10 @@ app$get_screenshot()
 print(res)
 
 # Sensitivity analysis
-app$set_inputs(`GDA-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`GDA-pso_task` = "sensitivity")
 # app$view() # TODO: the run was not successfull when calling view. Check why
 app$click("GDA-Start_Sensi")
-app$set_inputs(`GDA-ResultPanel` = "Sensitivity analysis")
+app$set_inputs(`GDA-pso_task` = "sensitivity")
 
 while (TRUE) {
   text <- app$get_html("#GDA-output_sense")

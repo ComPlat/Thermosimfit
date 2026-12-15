@@ -22,7 +22,7 @@ build_add_params_ida_a2a <- function(df, additionalParameters) {
 # dba_host_const (dye varies, host/h0 fixed) -- same underlying equation
 # (see the header comment of inst/tools/dba.R), only the
 # fixed quantity is recycled to the varying one's length here, mirroring
-# solve_h_dba()'s own rep_len() in DerivedForwardEquations.R.
+# solve_h_dba()'s own rep_len() in Backend_Forward_DerivedEquations.R.
 build_add_params_dba_a2a <- function(df, additionalParameters, case) {
   n <- nrow(df)
   if (case == "dba_dye_const") {
@@ -71,7 +71,7 @@ build_add_params_gda_a2a <- function(df, additionalParameters) {
   )
 }
 
-# Dispatch table mirroring vapro_loss_fct()/vapro_build_env() (OptimizeVapro.R)
+# Dispatch table mirroring vapro_loss_fct()/vapro_build_env() (Backend_VAPRO_Optimize.R)
 # for the side compiled from inst/tools/: which loss/grid-search functions and
 # add_params builder apply to a given `case`.
 vapro_a2a_spec <- function(case) {
