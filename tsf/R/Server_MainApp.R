@@ -25,6 +25,14 @@ server <- function(input, output, session) {
     unlink(progress_file)
   })
 
+  # Keeps the last model while the data import is shown
+  model_menu_title <- reactiveVal("Choose model")
+  observeEvent(input$Sidebar, {
+    spec <- MODEL_SPECS[[input$Sidebar]]
+    if (!is.null(spec)) model_menu_title(paste("Model:", spec$title))
+  })
+  output$model_menu_title <- renderText(model_menu_title())
+
   # data import
   # ============================================================================
   state <- create_state()

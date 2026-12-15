@@ -101,7 +101,11 @@ app_ui <- function() {
     ),
     do.call(bslib::navset_card_underline, c(
       list(dataMainUI()),
-      lapply(models, modelMainUI),
+      # The menu itself does not show which model is selected
+      list(do.call(bslib::nav_menu, c(
+        list(title = textOutput("model_menu_title", inline = TRUE), value = "models"),
+        lapply(models, modelMainUI)
+      ))),
       list(id = "Sidebar")
     ))
   )
