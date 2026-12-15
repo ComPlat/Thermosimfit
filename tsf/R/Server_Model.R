@@ -51,29 +51,24 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     # Render parameter boundaries
     # ===============================================================================
-    # Optimization and Batch-PSO each get an independently-editable copy of
-    # this UI (Shiny can't render one uiOutput id into two DOM locations -
-    # duplicate ids mean only one ever updates), but the markup/logic that
-    # builds each copy is written once and parameterized by id_suffix
-    # ("" for Optimization, "_batch" for Batch-PSO) rather than copy-pasted.
+    # Shared by single and batch PSO runs
     parameter_state <- reactiveValues(idx = 1L, Is = list(), confirmed = list(), Is_old = list())
-    parameter_state_batch <- reactiveValues(idx = 1L, Is = list(), confirmed = list(), Is_old = list())
 
-    build_i_inputs <- function(id_suffix) {
+    build_i_inputs <- function() {
       list(
-        lb_I0  = input[[paste0("I0_lb", id_suffix)]],  ub_I0  = input[[paste0("I0_ub", id_suffix)]],
-        lb_IHD = input[[paste0("IHD_lb", id_suffix)]], ub_IHD = input[[paste0("IHD_ub", id_suffix)]],
-        lb_ID  = input[[paste0("ID_lb", id_suffix)]],  ub_ID  = input[[paste0("ID_ub", id_suffix)]]
+        lb_I0  = input$I0_lb,  ub_I0  = input$I0_ub,
+        lb_IHD = input$IHD_lb, ub_IHD = input$IHD_ub,
+        lb_ID  = input$ID_lb,  ub_ID  = input$ID_ub
       )
     }
 
-    render_confirmed_i_badge <- function(state, id_suffix) {
+    output$Confirmed_I <- renderUI({
       class <- "badge text-bg-secondary"
       status <- "Not confirmed"
-      if (length(state$Is) >= state$idx) {
-        if (state$confirmed[[state$idx]]) {
-          old <- state$Is_old[[state$idx]]
-          current <- build_i_inputs(id_suffix)
+      if (length(parameter_state$Is) >= parameter_state$idx) {
+        if (parameter_state$confirmed[[parameter_state$idx]]) {
+          old <- parameter_state$Is_old[[parameter_state$idx]]
+          current <- build_i_inputs()
           if (all(unlist(Map(`==`, old, current)))) {
             class <- "badge text-bg-success"
             status <- "confirmed"
@@ -88,15 +83,15 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         class = class,
         style = "font-size:12px; padding:2px 6px; border-radius:999px; margin-left:.5rem;"
       )
-    }
+    })
 
-    render_bounds_i <- function(state, id_suffix) {
+    output$BOUNDS_I <- renderUI({
       lb_I0 <- 0; ub_I0 <- 10^8;
       lb_IHD <- 0; ub_IHD <- 10^8;
       lb_ID <- 0; ub_ID <- 10^8;
 
-      if (length(state$Is) >= state$idx) {
-        Is <- state$Is[[state$idx]]
+      if (length(parameter_state$Is) >= parameter_state$idx) {
+        Is <- parameter_state$Is[[parameter_state$idx]]
         lb_I0 <- Is[["lb_I0"]]
         ub_I0 <- Is[["ub_I0"]]
         lb_IHD <- Is[["lb_IHD"]]
@@ -109,38 +104,38 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         class = "border-top pt-2 mt-2",
         div(
           div(class = "d-flex justify-content-between align-items-center mb-2",
-            span(sprintf("I parameters — signal %s", state$idx), class = "fw-semibold"),
-            uiOutput(NS(id, paste0("Confirmed_I", id_suffix)), inline = TRUE)
+            span(sprintf("I parameters — signal %s", parameter_state$idx), class = "fw-semibold"),
+            uiOutput(NS(id, "Confirmed_I"), inline = TRUE)
           ),
-          textInput(NS(id, paste0("I0_lb", id_suffix)), "I(0) value lower boundary", value = lb_I0) |> tagAppendAttributes(title = "Lower bound for I(0). Use 0 if unknown."),
-          textInput(NS(id, paste0("I0_ub", id_suffix)), "I(0) value upper boundary", value = ub_I0) |> tagAppendAttributes(title = "Upper bound for I(0). Use 10^8 if unknown."),
-          textInput(NS(id, paste0("IHD_lb", id_suffix)),
+          textInput(NS(id, "I0_lb"), "I(0) value lower boundary", value = lb_I0) |> tagAppendAttributes(title = "Lower bound for I(0). Use 0 if unknown."),
+          textInput(NS(id, "I0_ub"), "I(0) value upper boundary", value = ub_I0) |> tagAppendAttributes(title = "Upper bound for I(0). Use 10^8 if unknown."),
+          textInput(NS(id, "IHD_lb"),
             label = tagList(
               "I(HD) value lower boundary [1/M]",
-              actionButton(NS(id, paste0("AdviceUBIHD", id_suffix)), NULL,
+              actionButton(NS(id, "AdviceUBIHD"), NULL,
                 icon = icon("circle-question"),
                 class = "btn-link btn-sm p-0 ms-1"
               )
             ), value = lb_IHD
           ) |> tagAppendAttributes(title = "Lower bound for I(HD). Use 0 if unknown."),
-          textInput(NS(id, paste0("IHD_ub", id_suffix)), "I(HD) value upper boundary [1/M]", value = ub_IHD) |> tagAppendAttributes(title = "Upper bound for I(HD). Use 10^8 if unknown."),
-          textInput(NS(id, paste0("ID_lb", id_suffix)), "I(D) value lower boundary [1/M]", value = lb_ID) |> tagAppendAttributes(title = "Lower bound for I(D). Use 0 if unknown."),
-          textInput(NS(id, paste0("ID_ub", id_suffix)), "I(D) value upper boundary [1/M]", value = ub_ID) |> tagAppendAttributes(title = "Upper bound for I(D). Use 10^8 if unknown."),
+          textInput(NS(id, "IHD_ub"), "I(HD) value upper boundary [1/M]", value = ub_IHD) |> tagAppendAttributes(title = "Upper bound for I(HD). Use 10^8 if unknown."),
+          textInput(NS(id, "ID_lb"), "I(D) value lower boundary [1/M]", value = lb_ID) |> tagAppendAttributes(title = "Lower bound for I(D). Use 0 if unknown."),
+          textInput(NS(id, "ID_ub"), "I(D) value upper boundary [1/M]", value = ub_ID) |> tagAppendAttributes(title = "Upper bound for I(D). Use 10^8 if unknown."),
           actionButton(
-            inputId = NS(id, paste0("Confirm", id_suffix)),
+            inputId = NS(id, "Confirm"),
             label = "Confirm boundaries",
             class = "btn-primary btn-sm w-100 mb-2"
           ),
           div(
             class = "d-flex gap-2",
             actionButton(
-              inputId = NS(id, paste0("PreviousIParameter", id_suffix)),
+              inputId = NS(id, "PreviousIParameter"),
               label = "Previous",
               icon = icon("chevron-left"),
               class = "btn-outline-secondary btn-sm flex-fill"
             ),
             actionButton(
-              inputId = NS(id, paste0("NextIParameter", id_suffix)),
+              inputId = NS(id, "NextIParameter"),
               label = "Next",
               icon = icon("chevron-right"),
               class = "btn-outline-secondary btn-sm flex-fill"
@@ -148,67 +143,53 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
           )
         )
       )
-    }
+    })
 
-    setup_bounds_i_observers <- function(state, id_suffix) {
-      observeEvent(input[[paste0("Confirm", id_suffix)]], ignoreInit = TRUE, {
-        state$Is[[state$idx]] <- build_i_inputs(id_suffix)
-        state$Is_old[[state$idx]] <- state$Is[[state$idx]]
-        state$confirmed[[state$idx]] <- TRUE
-      })
+    observeEvent(input$Confirm, ignoreInit = TRUE, {
+      idx <- parameter_state$idx
+      parameter_state$Is[[idx]] <- build_i_inputs()
+      parameter_state$Is_old[[idx]] <- parameter_state$Is[[idx]]
+      parameter_state$confirmed[[idx]] <- TRUE
+    })
 
-      observeEvent(input[[paste0("NextIParameter", id_suffix)]], ignoreInit = TRUE, {
-        if (state$idx < nsigs()) {
-          state$idx <- state$idx + 1L
-        } else {
-          showNotification("Already at the last signal",
-            type = "error", duration = 20
-          )
-        }
-      })
+    observeEvent(input$NextIParameter, ignoreInit = TRUE, {
+      if (parameter_state$idx < nsigs()) {
+        parameter_state$idx <- parameter_state$idx + 1L
+      } else {
+        showNotification("Already at the last signal",
+          type = "error", duration = 20
+        )
+      }
+    })
 
-      observeEvent(input[[paste0("PreviousIParameter", id_suffix)]], ignoreInit = TRUE, {
-        if (state$idx > 1L) {
-          state$idx <- state$idx - 1L
-        } else {
-          showNotification("Already at the first signal",
-            type = "error", duration = 20
-          )
-        }
-      })
-    }
+    observeEvent(input$PreviousIParameter, ignoreInit = TRUE, {
+      if (parameter_state$idx > 1L) {
+        parameter_state$idx <- parameter_state$idx - 1L
+      } else {
+        showNotification("Already at the first signal",
+          type = "error", duration = 20
+        )
+      }
+    })
 
-    setup_bounds_i_help_modals <- function(id_suffix) {
-      observeEvent(input[[paste0("helpButton", id_suffix)]], {
-        showModal(modalDialog(
-          title = "Help",
-          HTML("Conduct two optimizations. First with wide boundaries. \n
-            Afterwards chose narrow boundaries based on the result of the first optimization."),
-          easyClose = TRUE,
-          footer = NULL
-        ))
-      })
-      observeEvent(input[[paste0("AdviceUBIHD", id_suffix)]], {
-        showModal(modalDialog(
-          title = "Help",
-          HTML("Set upper boundary to IHD * conc ≈ Signal"),
-          easyClose = TRUE,
-          footer = NULL
-        ))
-      })
-    }
+    observeEvent(input$helpButton, {
+      showModal(modalDialog(
+        title = "Help",
+        HTML("Conduct two optimizations. First with wide boundaries. \n
+          Afterwards chose narrow boundaries based on the result of the first optimization."),
+        easyClose = TRUE,
+        footer = NULL
+      ))
+    })
 
-    output[["Confirmed_I"]] <- renderUI({ render_confirmed_i_badge(parameter_state, "") })
-    output[["Confirmed_I_batch"]] <- renderUI({ render_confirmed_i_badge(parameter_state_batch, "_batch") })
-
-    output[["BOUNDS_I"]] <- renderUI({ render_bounds_i(parameter_state, "") })
-    output[["BOUNDS_I_BATCH"]] <- renderUI({ render_bounds_i(parameter_state_batch, "_batch") })
-
-    setup_bounds_i_observers(parameter_state, "")
-    setup_bounds_i_observers(parameter_state_batch, "_batch")
-
-    setup_bounds_i_help_modals("")
-    setup_bounds_i_help_modals("_batch")
+    observeEvent(input$AdviceUBIHD, {
+      showModal(modalDialog(
+        title = "Help",
+        HTML("Set upper boundary to IHD * conc ≈ Signal"),
+        easyClose = TRUE,
+        footer = NULL
+      ))
+    })
 
     # Optimization
     # ===============================================================================
@@ -258,6 +239,20 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       convert_all_to_num("upper boundary", input[[paste0(model_spec$ka, "_ub")]])
     }
 
+    check_signal_bounds <- function() {
+      Is <- parameter_state$Is
+      rwn(length(Is) == nsigs(), "The I parameter boundaries are not defined for all signals")
+      lapply(Is, function(I) {
+        rwn(!is.null(I), "Not all I parameter boundaries are set")
+        rwn(I$lb_I0 != "", sprintf("Please set the lower bound for I0 for signal Nr.%s", parent.frame()$i[]))
+        rwn(I$ub_I0 != "", sprintf("Please set the upper bound for I0 for signal Nr.%s", parent.frame()$i[]))
+        rwn(I$lb_IHD != "", sprintf("Please set the lower bound for IHD for signal Nr.%s", parent.frame()$i[]))
+        rwn(I$ub_IHD != "", sprintf("Please set the upper bound for IHD for signal Nr.%s", parent.frame()$i[]))
+        rwn(I$lb_ID != "", sprintf("Please set the lower bound for ID for signal Nr.%s", parent.frame()$i[]))
+        rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
+      })
+    }
+
     check_inputs <- function() {
       rwn(!is.na(input$npop),
         "Please enter a value for number of particles")
@@ -270,18 +265,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       rwn(!is.na(input$threshold),
         "Please enter a value for the error threshold")
 
-      Is <- parameter_state$Is
-      rwn(length(Is) == nsigs(), "The I parameter boundaries are not defined for all signals")
-      lapply(Is, function(I) {
-        rwn(!is.null(I), "Not all I parameter boundaries are set")
-        rwn(I$lb_I0 != "", sprintf("Please set the lower bound for I0 for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_I0 != "", sprintf("Please set the upper bound for I0 for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$lb_IHD != "", sprintf("Please set the lower bound for IHD for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_IHD != "", sprintf("Please set the upper bound for IHD for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$lb_ID != "", sprintf("Please set the lower bound for ID for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
-      })
-
+      check_signal_bounds()
       check_constants()
       check_ka_bounds()
     }
@@ -293,8 +277,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         "Please run the optimization of this method first")
     }
 
-    create_lb <- function(i_state) {
-      is <- i_state$Is
+    create_lb <- function() {
+      is <- parameter_state$Is
       par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
       if (length(is) == 1) {
         i_lbs <- is[[1]][c(1, 3, 5)]
@@ -312,8 +296,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       )
     }
 
-    create_ub <- function(i_state) {
-      is <- i_state$Is
+    create_ub <- function() {
+      is <- parameter_state$Is
       par_names <- c("I(0)", "I(HD) [1/M]", "I(D) [1/M]")
       if (length(is) == 1) {
         i_ubs <- is[[1]][c(2, 4, 6)]
@@ -329,22 +313,6 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         "upper boundaries",
         input[[paste0(model_spec$ka, "_ub")]], i_ubs
       )
-    }
-
-    create_npop_batch <- function() {
-      convert_num_to_int(input$npop_batch)
-    }
-
-    create_ngen_batch <- function() {
-      convert_num_to_int(input$ngen_batch)
-    }
-
-    create_topology_batch <- function() {
-      input$topology_batch
-    }
-
-    create_error_threshold_batch <- function() {
-      input$threshold_batch
     }
 
     # VAPRO only searches the nonlinear binding constant (Ka/Kg); I0/IHD/ID
@@ -368,17 +336,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
     check_inputs_vapro_batch <- function() {
       rwn(length(df_list()) > 0,
         "The dataset list seems to be empty. Please upload a file")
-      rwn(!is.na(input$nGrid_vapro_batch),
-        "Please enter a value for the number of VAPRO grid points")
-      rwn(is_integer(input$nGrid_vapro_batch),
-        "Please enter an integer value for the number of VAPRO grid points")
-
-      check_constants()
-      check_ka_bounds()
-    }
-
-    create_nGrid_vapro_batch <- function() {
-      convert_num_to_int(input$nGrid_vapro_batch)
+      check_inputs_vapro()
     }
 
     create_npop <- function() {
@@ -526,8 +484,8 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         return(NULL)
       }
       check_inputs()
-      lb <- create_lb(parameter_state)
-      ub <- create_ub(parameter_state)
+      lb <- create_lb()
+      ub <- create_ub()
       additionalParameters <- create_additional_parameters()
       npop <- create_npop()
       ngen <- create_ngen()
@@ -1119,31 +1077,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
         "The dataset list seems to be empty. Please upload a file"
       )
 
-      rwn(!is.na(input$npop_batch),
-        "Please enter a value for number of particles")
-      rwn(!is.na(input$ngen_batch),
-        "Please enter a value for the number of generations")
-      rwn(is_integer(input$npop_batch),
-        "Please enter an integer value for number of particles")
-      rwn(is_integer(input$ngen_batch),
-        "Please enter an integer value for number of generations")
-      rwn(!is.na(input$threshold_batch),
-        "Please enter a value for the error threshold")
-
-      Is <- parameter_state_batch$Is
-      rwn(length(Is) == nsigs(), "The I parameter boundaries are not defined for all signals")
-      lapply(Is, function(I) {
-        rwn(!is.null(I), "Not all I parameter boundaries are set")
-        rwn(I$lb_I0 != "", sprintf("Please set the lower bound for I0 for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_I0 != "", sprintf("Please set the upper bound for I0 for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$lb_IHD != "", sprintf("Please set the lower bound for IHD for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_IHD != "", sprintf("Please set the upper bound for IHD for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$lb_ID != "", sprintf("Please set the lower bound for ID for signal Nr.%s", parent.frame()$i[]))
-        rwn(I$ub_ID != "", sprintf("Please set the upper bound for ID for signal Nr.%s", parent.frame()$i[]))
-      })
-
-      check_constants()
-      check_ka_bounds()
+      check_inputs()
     }
 
     observeEvent(input$Start_Batch, confirm_run("pso_batch", function() {
@@ -1154,16 +1088,16 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       }
       # check input
       check_inputs_batch()
-      lb <- create_lb(parameter_state_batch)
-      ub <- create_ub(parameter_state_batch)
+      lb <- create_lb()
+      ub <- create_ub()
       additionalParameters <- create_additional_parameters()
-      npop <- create_npop_batch()
-      ngen <- create_ngen_batch()
-      topo <- create_topology_batch()
-      ecf <- input$error_calc_fct_batch
-      et <- create_error_threshold_batch()
+      npop <- create_npop()
+      ngen <- create_ngen()
+      topo <- create_topology()
+      ecf <- input$error_calc_fct
+      et <- create_error_threshold()
       # check seed case
-      seed <- input$Seed_batch
+      seed <- input$Seed
       num_rep <- as.integer(input$NumRepDataset)
       num_rep_batch(num_rep)
       seed_case <- determine_seed_case(seed, num_rep)
@@ -1425,7 +1359,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       lb <- create_ka_lb()
       ub <- create_ka_ub()
       additionalParameters <- create_additional_parameters()
-      nGrid <- create_nGrid_vapro_batch()
+      nGrid <- create_nGrid()
       dfs <- df_list()
 
       writeLines(character(0), progress_file)
@@ -1972,21 +1906,16 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
 
     # Used by the main server after new data replaced the old results
     # ===============================================================================
-    reset_parameter_state <- function(ps) {
-      ps$idx <- 1L
-      ps$Is <- list()
-      ps$confirmed <- list()
-      ps$Is_old <- list()
-    }
-
     reset_view <- function() {
       opti_result_signal_idx(1L)
       vapro_opti_result_signal_idx(1L)
       batch_state$current_dataset <- 1L
       batch_state$current_signal <- 1L
       vapro_batch_dataset_idx(1L)
-      reset_parameter_state(parameter_state)
-      reset_parameter_state(parameter_state_batch)
+      parameter_state$idx <- 1L
+      parameter_state$Is <- list()
+      parameter_state$confirmed <- list()
+      parameter_state$Is_old <- list()
     }
 
     list(reset_view = reset_view)

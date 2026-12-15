@@ -52,14 +52,14 @@ run_batch_case <- function(case_name) {
     ),
     {
       do.call(session$setInputs, cfg$extra_inputs)
-      session$setInputs(I0_lb_batch = "0", I0_ub_batch = "1e6")
-      session$setInputs(IHD_lb_batch = "0", IHD_ub_batch = "1e6")
-      session$setInputs(ID_lb_batch = "0", ID_ub_batch = "1e6")
-      session$setInputs(Confirm_batch = 1)
+      session$setInputs(I0_lb = "0", I0_ub = "1e6")
+      session$setInputs(IHD_lb = "0", IHD_ub = "1e6")
+      session$setInputs(ID_lb = "0", ID_ub = "1e6")
+      session$setInputs(Confirm = 1)
 
-      inputs <- list(NumRepDataset = 1, npop_batch = 10, ngen_batch = 15,
-        threshold_batch = 0.00001, topology_batch = "random",
-        error_calc_fct_batch = "rel. Error", Seed_batch = 1234)
+      inputs <- list(NumRepDataset = 1, npop = 10, ngen = 15,
+        threshold = 0.00001, topology = "random",
+        error_calc_fct = "rel. Error", Seed = 1234)
       inputs[[lb_input]] <- as.character(cfg$lb[1])
       inputs[[ub_input]] <- as.character(cfg$ub[1])
       do.call(session$setInputs, inputs)

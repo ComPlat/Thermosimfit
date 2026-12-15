@@ -49,7 +49,7 @@ run_vapro_batch_case <- function(case_name) {
     {
       do.call(session$setInputs, cfg$extra_inputs)
 
-      inputs <- list(nGrid_vapro_batch = 20)
+      inputs <- list(nGrid = 20)
       inputs[[lb_input]] <- "1"
       inputs[[ub_input]] <- "1e9"
       do.call(session$setInputs, inputs)

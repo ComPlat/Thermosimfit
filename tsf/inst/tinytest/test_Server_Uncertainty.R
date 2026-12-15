@@ -42,17 +42,12 @@ shiny::testServer(
     }
 
     # Drive a Batch-PSO run to completion (needed by the "batch" method).
-    session$setInputs(I0_lb_batch = "0", I0_ub_batch = "1e6")
-    session$setInputs(IHD_lb_batch = "0", IHD_ub_batch = "1e6")
-    session$setInputs(ID_lb_batch = "0", ID_ub_batch = "1e6")
-    session$setInputs(Confirm_batch = 1)
+    # It uses the signal boundaries and optimizer settings from above.
     # NumRepDataset needs to be large enough that ks::Hpi() (automatic
     # bandwidth selection) doesn't hit a singular covariance matrix - too few
     # or too-similar repeated fits (npop/ngen this small converge to
     # near-identical points often) makes that fail.
-    session$setInputs(NumRepDataset = 10, npop_batch = 10, ngen_batch = 15,
-      threshold_batch = 0.00001, topology_batch = "random",
-      error_calc_fct_batch = "rel. Error", Seed_batch = 1234)
+    session$setInputs(NumRepDataset = 10)
     session$setInputs(Start_Batch = 1)
     for (i in 1:200) {
       Sys.sleep(0.25)
