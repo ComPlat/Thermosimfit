@@ -79,15 +79,14 @@ importDataBatch <- function(path) {
 }
 
 seperate_batch_results <- function(list) {
-  # TODO: dont use indices but use names
   states <- lapply(list, function(x) {
-    x[[1]]
+    x$data
   })
   params <- lapply(list, function(x) {
-    x[[2]]
+    x$parameter
   })
   metrices <- lapply(list, function(x) {
-    x[[5]]
+    x$metrices
   })
   seeds <- lapply(list, function(x) {
     x$seed
@@ -120,6 +119,10 @@ run_batch_sequential_pso <- function(case, lb, ub, dfs, ap, seeds,
       res$parameter$dataset <- df_reps[[i]]$df
       res$metrices$repetition <- df_reps[[i]]$rep
       res$metrices$dataset <- df_reps[[i]]$df
+      # The app draws its own batch plots. Sending these (several MB per run)
+      # from the background process would delay the results by seconds.
+      res$signal_plots <- NULL
+      res$d_hd_plot <- NULL
     } else {
       res <- NULL
     }

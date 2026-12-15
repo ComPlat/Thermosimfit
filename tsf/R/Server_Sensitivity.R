@@ -62,7 +62,6 @@ server_sensitivity <- function(input, output, session, ctx, suffix, slot, source
     sensi_setup_done(FALSE)
     sensi_process(ctx$task)
     sensi_collected(FALSE)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     sensi_message("Initializing...")
     sensi_setup_done(TRUE)
@@ -73,7 +72,6 @@ server_sensitivity <- function(input, output, session, ctx, suffix, slot, source
     req(sensi_setup_done())
     req(length(sensi_process()) > 0)
     req(sensi_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -89,9 +87,8 @@ server_sensitivity <- function(input, output, session, ctx, suffix, slot, source
   })
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(sensi_process)
     req(ctx$nclicks() != 0)
-    req(!is.null(sensi_process()))
     if (sensi_cancel_clicked()) {
       sensi_setup_done(TRUE)
       sensi_cancel_clicked(FALSE)
@@ -138,7 +135,7 @@ server_sensitivity <- function(input, output, session, ctx, suffix, slot, source
   }
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(sensi_process)
     if (sensi_process_done() && !sensi_collected()) {
       get_sensi_result()
       sensi_collected(TRUE)

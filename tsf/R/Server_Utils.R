@@ -44,6 +44,17 @@ extract_iter <- function(s) { # TODO: still needed?
   as.numeric(a[[1]])
 }
 
+# wait for the background task
+# ========================================================================================
+POLL_INTERVAL <- 500 # ms
+
+# Reruns the calling observer regularly, but only while a process is set.
+# Setting the process wakes the observer up again.
+poll_while_running <- function(process) {
+  req(!is.null(process()))
+  invalidateLater(POLL_INTERVAL)
+}
+
 # print intermediate results
 # ========================================================================================
 

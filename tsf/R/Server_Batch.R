@@ -121,7 +121,6 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
     }
 
     ctx$clear_res(dependent_slots("pso_batch"))
-    ctx$invalid_time(1100)
     setup_batch_done(FALSE)
     batch_collected(FALSE)
     batch_process(ctx$task)
@@ -137,7 +136,6 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
     req(setup_batch_done())
     req(!is.null(batch_process()))
     req(batch_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -170,9 +168,8 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
 
   # observe status
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(batch_process)
     req(ctx$nclicks() != 0)
-    req(!is.null(batch_process()))
     # is cancel_batch_clicked
     if (cancel_batch_clicked()) {
       batch_process()$cancel()
@@ -214,7 +211,7 @@ server_pso_batch <- function(input, output, session, ctx, inputs) {
 
   # observe results
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(batch_process)
     if (batch_process_done() && !batch_collected()) {
       batch_message("")
       get_data()
@@ -351,10 +348,15 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
         }, add = TRUE)
         results <- vector("list", length(dfs))
         for (i in seq_along(dfs)) {
-          results[[i]] <- tryCatch(
+          res <- tryCatch(
             tsf::opti_vapro(case, lb, ub, dfs[[i]], ap, nGrid),
             error = function(e) NULL
           )
+          # The app does not show these, sending them would only delay the results.
+          # A failed fit is an ErrorClass object and not a list.
+          if (is.list(res)) res[c("signal_plots", "d_hd_plot")] <- NULL
+          # results[[i]] <- NULL would remove the entry of a failed fit
+          results[i] <- list(res)
           cat(i, "\n")
           flush(stdout())
         }
@@ -378,7 +380,6 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
     vapro_batch_progress_count(0L)
     vapro_batch_total(length(dfs))
     vapro_batch_dataset_idx(1L)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     vapro_batch_message(vapro_batch_progress_text(0L, length(dfs)))
     vapro_batch_setup_done(TRUE)
@@ -398,7 +399,6 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
     req(vapro_batch_setup_done())
     req(length(vapro_batch_process()) > 0)
     req(vapro_batch_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -425,9 +425,8 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
 
   # poll: live progress text while running
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(vapro_batch_process)
     req(ctx$nclicks() != 0)
-    req(!is.null(vapro_batch_process()))
     info <- file.info(ctx$progress_file)
     if (!is.na(info$size) && info$size > last_vapro_batch_progress_pos()) {
       con <- file(ctx$progress_file, "rb")
@@ -447,7 +446,7 @@ server_vapro_batch <- function(input, output, session, ctx, inputs) {
 
   # observe results
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(vapro_batch_process)
     if (vapro_batch_process_done() && !vapro_batch_collected()) {
       get_vapro_batch_data()
       vapro_batch_collected(TRUE)

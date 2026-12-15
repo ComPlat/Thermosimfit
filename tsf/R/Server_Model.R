@@ -81,8 +81,6 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       spec = spec,
       task = task,
       progress_file = progress_file,
-      # polling interval of the observers which wait for the background task
-      invalid_time = reactiveVal(1100),
       df = df,
       df_list = df_list,
       nsigs = nsigs,

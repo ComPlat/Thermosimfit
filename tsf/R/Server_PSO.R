@@ -62,7 +62,6 @@ server_pso <- function(input, output, session, ctx, inputs) {
     setup_done(FALSE)
     opti_collected(FALSE)
     process(ctx$task)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     opti_message("Running optimization...")
     setup_done(TRUE)
@@ -73,7 +72,6 @@ server_pso <- function(input, output, session, ctx, inputs) {
     req(setup_done())
     req(length(process()) > 0)
     req(process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -92,9 +90,8 @@ server_pso <- function(input, output, session, ctx, inputs) {
   })
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(process)
     req(ctx$nclicks() != 0)
-    req(!is.null(process()))
     if (cancel_clicked()) {
       setup_done(TRUE)
       cancel_clicked(FALSE)
@@ -139,7 +136,7 @@ server_pso <- function(input, output, session, ctx, inputs) {
 
   # observe results
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(process)
     if (process_done() && !opti_collected()) {
       get_opti_data()
       opti_collected(TRUE)

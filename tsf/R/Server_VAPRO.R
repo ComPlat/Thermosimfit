@@ -46,7 +46,6 @@ server_vapro <- function(input, output, session, ctx, inputs) {
     vapro_setup_done(FALSE)
     vapro_collected(FALSE)
     vapro_process(ctx$task)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     vapro_message("Running VAPRO optimization...")
     vapro_setup_done(TRUE)
@@ -66,7 +65,6 @@ server_vapro <- function(input, output, session, ctx, inputs) {
     req(vapro_setup_done())
     req(length(vapro_process()) > 0)
     req(vapro_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -92,7 +90,7 @@ server_vapro <- function(input, output, session, ctx, inputs) {
 
   # observe results
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(vapro_process)
     if (vapro_process_done() && !vapro_collected()) {
       get_vapro_opti_data()
       vapro_collected(TRUE)

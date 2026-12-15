@@ -111,7 +111,6 @@ server_pso_uncertainty <- function(input, output, session, ctx) {
     uncertainty_collected(FALSE)
     uncertainty_method_used(paste0("pso_", method))
     uncertainty_process(ctx$task)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     uncertainty_message("Running uncertainty estimation... this can take a while.")
     uncertainty_setup_done(TRUE)
@@ -133,9 +132,8 @@ server_pso_uncertainty <- function(input, output, session, ctx) {
   observeEvent(input$cancel_Uncertainty_batch, cancel_uncertainty())
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(uncertainty_process)
     req(ctx$nclicks() != 0)
-    req(!is.null(uncertainty_process()))
     if (cancel_uncertainty_clicked()) {
       uncertainty_process()$cancel()
       uncertainty_setup_done(TRUE)
@@ -150,7 +148,6 @@ server_pso_uncertainty <- function(input, output, session, ctx) {
     req(uncertainty_setup_done())
     req(!is.null(uncertainty_process()))
     req(uncertainty_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -172,7 +169,7 @@ server_pso_uncertainty <- function(input, output, session, ctx) {
   }
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(uncertainty_process)
     if (uncertainty_process_done() && !uncertainty_collected()) {
       get_uncertainty_data()
       uncertainty_collected(TRUE)
@@ -268,7 +265,6 @@ server_vapro_uncertainty <- function(input, output, session, ctx) {
     vapro_uncertainty_setup_done(FALSE)
     vapro_uncertainty_collected(FALSE)
     vapro_uncertainty_process(ctx$task)
-    ctx$invalid_time(1100)
     ctx$nclicks(ctx$nclicks() + 1)
     vapro_uncertainty_message("Running uncertainty estimation... this can take a while.")
     vapro_uncertainty_setup_done(TRUE)
@@ -281,9 +277,8 @@ server_vapro_uncertainty <- function(input, output, session, ctx) {
   })
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(vapro_uncertainty_process)
     req(ctx$nclicks() != 0)
-    req(!is.null(vapro_uncertainty_process()))
     if (cancel_vapro_uncertainty_clicked()) {
       vapro_uncertainty_process()$cancel()
       vapro_uncertainty_setup_done(TRUE)
@@ -298,7 +293,6 @@ server_vapro_uncertainty <- function(input, output, session, ctx) {
     req(vapro_uncertainty_setup_done())
     req(!is.null(vapro_uncertainty_process()))
     req(vapro_uncertainty_process()$is_done())
-    ctx$invalid_time(ctx$invalid_time() + 1000)
     ctx$nclicks(0)
     return(TRUE)
   }
@@ -319,7 +313,7 @@ server_vapro_uncertainty <- function(input, output, session, ctx) {
   }
 
   observe({
-    invalidateLater(ctx$invalid_time())
+    poll_while_running(vapro_uncertainty_process)
     if (vapro_uncertainty_process_done() && !vapro_uncertainty_collected()) {
       get_vapro_uncertainty_data()
       vapro_uncertainty_collected(TRUE)
