@@ -92,6 +92,7 @@ app_ui <- function() {
     window_title = "Thermosimfit",
     fillable = FALSE,
     useShinyjs(),
+    tags$head(tags$style(HTML(".scope-switch label:has(input:disabled) { opacity: 0.45; cursor: not-allowed; }"))),
     sidebar = bslib::sidebar(
       width = 400,
       open = "desktop",

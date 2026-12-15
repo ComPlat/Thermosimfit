@@ -49,6 +49,25 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       start()
     })
 
+    # Single / batch switch
+    # ===============================================================================
+    observe({
+      toggleState(
+        selector = sprintf("#%s input[value='batch']", session$ns("Scope")),
+        condition = length(df_list()) > 0
+      )
+    })
+
+    output$scope_label <- renderText({
+      if (is.null(state$data)) return("No data loaded")
+      n <- length(state$data@datasets)
+      if (identical(input$Scope, "batch")) {
+        sprintf("All %d datasets", n)
+      } else {
+        sprintf("Dataset %d of %d", state$data@active, n)
+      }
+    })
+
     # Render parameter boundaries
     # ===============================================================================
     # Shared by single and batch PSO runs
@@ -1904,7 +1923,7 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       })
     })
 
-    # Used by the main server after new data replaced the old results
+    # Used by the main server after new data was loaded
     # ===============================================================================
     reset_view <- function() {
       opti_result_signal_idx(1L)
@@ -1916,6 +1935,9 @@ server_opti_sensi_batch <- function(id, state, task, progress_file) {
       parameter_state$Is <- list()
       parameter_state$confirmed <- list()
       parameter_state$Is_old <- list()
+      updateRadioButtons(session, "Scope",
+        selected = if (length(df_list()) > 1) "batch" else "single"
+      )
     }
 
     list(reset_view = reset_view)

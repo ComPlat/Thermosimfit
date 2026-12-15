@@ -20,6 +20,7 @@ parallel::stopCluster(cl)
 
 dir <- "~/Documents/Thermosimfit/tsf/inst/tinytest"
 tinytest::run_test_dir(dir, pattern = "apro")
+tinytest::run_test_dir(dir, pattern = "Server")
 
 load_packages <- function() {
   packages <- c(

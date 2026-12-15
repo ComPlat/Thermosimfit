@@ -102,6 +102,11 @@ server <- function(input, output, session) {
   # file never costs any results.
   pending_change <- reactiveVal(NULL)
 
+  # Has to run after the new data is in the state
+  reset_views <- function() {
+    for (m in models) m$reset_view()
+  }
+
   request_data_change <- function(slots, change, reset_view = FALSE) {
     if (state$nclicks != 0) {
       print_noti("Please stop the running analysis before changing the data", type = "warning")
@@ -114,6 +119,7 @@ server <- function(input, output, session) {
     }))
     if (length(labels) == 0) {
       change()
+      if (reset_view) reset_views()
       return()
     }
     pending_change(list(slots = slots, change = change, reset_view = reset_view))
@@ -126,8 +132,8 @@ server <- function(input, output, session) {
     pending_change(NULL)
     removeModal()
     state$results <- lapply(state$results, clear_slots, pending$slots)
-    if (pending$reset_view) for (m in models) m$reset_view()
     pending$change()
+    if (pending$reset_view) reset_views()
   })
 
   observeEvent(input$upload, {
@@ -197,6 +203,7 @@ server <- function(input, output, session) {
       return()
     }
     state$data <- input_data(res$dfs, batch = length(res$dfs) > 1, from_eln = TRUE, n_sigs = 1L)
+    reset_views()
     eln_prefill_inputs(session, res$model, res$constants)
     bslib::nav_select("Sidebar", res$model, session = session)
   })

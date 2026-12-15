@@ -87,10 +87,13 @@ ka_bound_inputs <- function(id, spec) {
   )
 }
 
+# The task input of the selected scope and method, see task_input()
+IS_OPTIMIZE_TASK <- "input[input.Scope + '_' + input.Method + '_task'] == 'optimize'"
+
 # Shared by PSO and VAPRO, single and batch runs
 experiment_section <- function(id, spec) {
   conditionalPanel(
-    condition = "['optimize', 'batch'].includes(input.Method == 'vapro' ? input.vapro_task : input.pso_task)",
+    condition = IS_OPTIMIZE_TASK,
     ns = NS(id),
     sidebar_section("Experiment", const_inputs(id, spec), ka_bound_inputs(id, spec))
   )
@@ -99,10 +102,7 @@ experiment_section <- function(id, spec) {
 # Shown for the single and the batch run of one method, which share the inputs
 method_run_panel <- function(id, method, ...) {
   conditionalPanel(
-    condition = sprintf(
-      "input.Method == '%s' && ['optimize', 'batch'].includes(input.%s)",
-      method, task_input(method)
-    ),
+    condition = sprintf("input.Method == '%s' && %s", method, IS_OPTIMIZE_TASK),
     ns = NS(id),
     ...
   )
@@ -166,27 +166,39 @@ signal_bounds_section <- function(id) {
   )
 }
 
-METHOD_TASKS <- list(
-  pso = c(
-    "Optimize" = "optimize", "Sensitivity" = "sensitivity",
-    "Uncertainty" = "uncertainty", "Batch" = "batch",
-    "Batch Uncertainty" = "batch_uncertainty"
+# scope -> method -> tasks
+TASKS <- list(
+  single = list(
+    pso = c("Optimize" = "optimize", "Sensitivity" = "sensitivity", "Uncertainty" = "uncertainty"),
+    vapro = c("Optimize" = "optimize", "Sensitivity" = "sensitivity", "Uncertainty" = "uncertainty")
   ),
-  vapro = c(
-    "Optimize" = "optimize", "Sensitivity" = "sensitivity",
-    "Uncertainty" = "uncertainty", "Batch" = "batch"
+  batch = list(
+    pso = c("Optimize" = "optimize", "Uncertainty" = "uncertainty"),
+    vapro = c("Optimize" = "optimize")
   )
 )
 
-task_input <- function(method) paste0(method, "_task")
+task_input <- function(scope, method) paste(scope, method, "task", sep = "_")
 
-task_panel <- function(method, task, ...) {
+task_panel <- function(scope, method, task, ...) {
   conditionalPanel(
     condition = sprintf(
-      "input.Method == '%s' && input.%s == '%s'",
-      method, task_input(method), task
+      "input.Scope == '%s' && input.Method == '%s' && input.%s == '%s'",
+      scope, method, task_input(scope, method), task
     ),
     ...
+  )
+}
+
+# Batch is disabled by the server as long as no batch data is loaded
+scope_switch <- function(id) {
+  div(
+    class = "d-flex align-items-center flex-wrap gap-3 border rounded bg-light px-3 pt-2 mb-3 scope-switch",
+    radioButtons(NS(id, "Scope"), NULL,
+      choices = c("Single dataset" = "single", "Batch (all datasets)" = "batch"),
+      inline = TRUE
+    ),
+    span(textOutput(NS(id, "scope_label"), container = span), class = "fw-semibold text-primary mb-2")
   )
 }
 
@@ -212,16 +224,16 @@ modelSidebarUI <- function(id) {
     experiment_section(id, spec),
     method_run_panel(id, "pso", signal_bounds_section(id), pso_advanced_options(id)),
     method_run_panel(id, "vapro", vapro_advanced_options(id)),
-    task_panel("pso", "optimize",
+    task_panel("single", "pso", "optimize",
       ns = ns,
       sidebar_section("Run", run_buttons(id, "Start_Opti", "Start optimization", "cancel", "Stop optimization")),
       save_section(id, "download", "Save result of optimization", "file_type")
     ),
-    task_panel("pso", "sensitivity",
+    task_panel("single", "pso", "sensitivity",
       ns = ns,
       sensitivity_sidebar(id, "")
     ),
-    task_panel("pso", "uncertainty",
+    task_panel("single", "pso", "uncertainty",
       ns = ns,
       sidebar_section(
         "Direct bootstrap",
@@ -232,7 +244,7 @@ modelSidebarUI <- function(id) {
       sidebar_section("Run", run_buttons(id, "Start_Uncertainty", "Start uncertainty estimation", "cancel_Uncertainty", "Stop")),
       save_section(id, "uncertainty_download", "Save result of uncertainty estimation")
     ),
-    task_panel("pso", "batch",
+    task_panel("batch", "pso", "optimize",
       ns = ns,
       sidebar_section(
         "Run",
@@ -245,7 +257,7 @@ modelSidebarUI <- function(id) {
       ),
       save_section(id, "batch_download", "Save result of batch analysis")
     ),
-    task_panel("pso", "batch_uncertainty",
+    task_panel("batch", "pso", "uncertainty",
       ns = ns,
       sidebar_section(
         "Pooled batch runs",
@@ -259,16 +271,16 @@ modelSidebarUI <- function(id) {
       sidebar_section("Run", run_buttons(id, "Start_Uncertainty_batch", "Start uncertainty estimation", "cancel_Uncertainty_batch", "Stop")),
       save_section(id, "uncertainty_batch_download", "Save result of uncertainty estimation")
     ),
-    task_panel("vapro", "optimize",
+    task_panel("single", "vapro", "optimize",
       ns = ns,
       sidebar_section("Run", run_buttons(id, "Start_Vapro_Opti", "Start VAPRO optimization", "cancel_vapro", "Stop optimization")),
       save_section(id, "download_vapro", "Save result of optimization", "file_type_vapro")
     ),
-    task_panel("vapro", "sensitivity",
+    task_panel("single", "vapro", "sensitivity",
       ns = ns,
       sensitivity_sidebar(id, "_vapro")
     ),
-    task_panel("vapro", "uncertainty",
+    task_panel("single", "vapro", "uncertainty",
       ns = ns,
       sidebar_section(
         "Parameter",
@@ -277,7 +289,7 @@ modelSidebarUI <- function(id) {
       sidebar_section("Run", run_buttons(id, "Start_Vapro_Uncertainty", "Start uncertainty estimation", "cancel_Vapro_Uncertainty", "Stop")),
       save_section(id, "vapro_uncertainty_download", "Save result of uncertainty estimation")
     ),
-    task_panel("vapro", "batch",
+    task_panel("batch", "vapro", "optimize",
       ns = ns,
       sidebar_section("Run", run_buttons(id, "Start_Vapro_Batch", "Start VAPRO batch analysis", "cancel_vapro_batch", "Stop analysis")),
       save_section(id, "vapro_batch_download", "Save result of VAPRO batch analysis")
@@ -386,17 +398,22 @@ vapro_batch_panel <- function(id) {
   )
 }
 
-task_navset <- function(id, method, panels) {
-  tasks <- METHOD_TASKS[[method]]
+task_navset <- function(id, scope, method, panels) {
+  tasks <- TASKS[[scope]][[method]]
   navs <- Map(function(label, value) {
     bslib::nav_panel(label, value = value, panels[[value]])
   }, names(tasks), tasks)
-  div(
-    class = "mt-3",
-    do.call(bslib::navset_pill, c(
-      unname(navs),
-      list(id = NS(id, task_input(method)), header = div(class = "mb-3"))
-    ))
+  conditionalPanel(
+    condition = sprintf("input.Scope == '%s'", scope),
+    ns = NS(id),
+    # The panel itself has display: contents, which ignores margins
+    div(
+      class = "mt-3",
+      do.call(bslib::navset_pill, c(
+        unname(navs),
+        list(id = NS(id, task_input(scope, method)), header = div(class = "mb-3"))
+      ))
+    )
   )
 }
 
@@ -406,27 +423,32 @@ modelMainUI <- function(id) {
     spec$title,
     value = id,
     output_handler_scripts(id),
+    scope_switch(id),
     bslib::navset_underline(
       id = NS(id, "Method"),
       bslib::nav_panel(
         "PSO",
         value = "pso",
-        task_navset(id, "pso", list(
+        task_navset(id, "single", "pso", list(
           optimize = fit_result_panel(id, "", "output"),
           sensitivity = sensitivity_result_panel(id, ""),
-          uncertainty = uncertainty_result_panel(id, "output_uncertainty", "uncertainty_plot", "uncertainty_table"),
-          batch = pso_batch_panel(id),
-          batch_uncertainty = uncertainty_result_panel(id, "output_uncertainty_batch", "uncertainty_plot_batch", "uncertainty_table_batch")
+          uncertainty = uncertainty_result_panel(id, "output_uncertainty", "uncertainty_plot", "uncertainty_table")
+        )),
+        task_navset(id, "batch", "pso", list(
+          optimize = pso_batch_panel(id),
+          uncertainty = uncertainty_result_panel(id, "output_uncertainty_batch", "uncertainty_plot_batch", "uncertainty_table_batch")
         ))
       ),
       bslib::nav_panel(
         "VAPRO",
         value = "vapro",
-        task_navset(id, "vapro", list(
+        task_navset(id, "single", "vapro", list(
           optimize = fit_result_panel(id, "_vapro", "output_vapro"),
           sensitivity = sensitivity_result_panel(id, "_vapro"),
-          uncertainty = uncertainty_result_panel(id, "output_vapro_uncertainty", "vapro_uncertainty_plot", "vapro_uncertainty_table"),
-          batch = vapro_batch_panel(id)
+          uncertainty = uncertainty_result_panel(id, "output_vapro_uncertainty", "vapro_uncertainty_plot", "vapro_uncertainty_table")
+        )),
+        task_navset(id, "batch", "vapro", list(
+          optimize = vapro_batch_panel(id)
         ))
       )
     )
